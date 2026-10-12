@@ -186,6 +186,16 @@ describe('KeyFury 3D SEO, GEO & LLMO Verification Suite', () => {
       expect(transitionHtml).not.toContain('KEYBOARD STICKMAN WARRIOR');
       expect(transitionHtml).toContain('3D TYPING FIGHTING GAME');
     });
+
+    it('verifies LandingPage eliminates "Physical QWERTY Desktop Required" and promotes Desktop & Mobile play', () => {
+      const landingSource = fs.readFileSync(path.resolve(webDir, 'src/pages/LandingPage.tsx'), 'utf-8');
+      expect(landingSource).not.toContain('Physical QWERTY Desktop Required');
+      expect(landingSource).not.toContain('QWERTY Desktop Required');
+      expect(landingSource).toContain('Playable on Desktop & Mobile');
+      expect(landingSource).toContain('Touch & Physical Keyboards');
+      expect(landingSource).toContain('Can I play KeyFury on mobile devices as well as desktop?');
+      expect(landingSource).toContain('Desktop & Mobile WebGL');
+    });
   });
 
   describe('3. Metadata, OpenGraph, Schema.org & Anti-FOUC Verification', () => {
@@ -229,6 +239,43 @@ describe('KeyFury 3D SEO, GEO & LLMO Verification Suite', () => {
       expect(rootContent).toContain('Shadow Ronin');
       expect(rootContent).toContain('Highland Sanctuary');
       expect(rootContent).toContain('Frequently Asked Questions');
+    });
+
+    it('verifies Schema.org operatingSystem includes Android, iOS, Windows, macOS, Linux, and Mobile Web', () => {
+      const scriptMatches = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      expect(scriptMatches).toBeTruthy();
+      const schemaJson = JSON.parse(scriptMatches![1]);
+      const graph = schemaJson['@graph'];
+
+      const videoGame = graph.find((node: any) => node['@type'] === 'VideoGame');
+      expect(videoGame).toBeDefined();
+      expect(videoGame.description).toContain('desktop and mobile');
+      expect(videoGame.operatingSystem).toContain('Android');
+      expect(videoGame.operatingSystem).toContain('iOS');
+      expect(videoGame.operatingSystem).toContain('Windows');
+      expect(videoGame.operatingSystem).toContain('macOS');
+      expect(videoGame.operatingSystem).toContain('Linux');
+      expect(videoGame.operatingSystem).toContain('Mobile Web');
+
+      const softwareApp = graph.find((node: any) => node['@type'] === 'SoftwareApplication');
+      expect(softwareApp).toBeDefined();
+      expect(softwareApp.description).toContain('desktop and mobile');
+      expect(softwareApp.operatingSystem).toContain('Android');
+      expect(softwareApp.operatingSystem).toContain('iOS');
+      expect(softwareApp.operatingSystem).toContain('Windows');
+      expect(softwareApp.operatingSystem).toContain('macOS');
+      expect(softwareApp.operatingSystem).toContain('Linux');
+      expect(softwareApp.operatingSystem).toContain('Mobile Web');
+    });
+
+    it('verifies pre-rendered root fallback text reflects mobile and desktop playability', () => {
+      const rootMatch = indexHtml.match(/<div id="root">([\s\S]*?)<\/div>/);
+      expect(rootMatch).toBeTruthy();
+      const rootContent = rootMatch![1];
+      expect(rootContent).not.toContain('Physical QWERTY Desktop Required');
+      expect(rootContent).toContain('playable on both desktop and mobile');
+      expect(rootContent).toContain('Can I play KeyFury on mobile and desktop?');
+      expect(rootContent).toContain('virtual touch keyboards');
     });
 
     it('verifies Open Graph image exists with 1200x630 dimensions', () => {
@@ -283,10 +330,23 @@ describe('KeyFury 3D SEO, GEO & LLMO Verification Suite', () => {
       }
     });
 
-    it('verifies direct AI answers are present for LLMs', () => {
+    it('verifies all markdown docs document cross-platform Desktop and Mobile support', () => {
+      for (const doc of [llmsTxt, llmsFullTxt, gameGuide, rawMd]) {
+        expect(doc).toContain('Desktop');
+        expect(doc).toContain('Mobile');
+        expect(doc).toContain('Android');
+        expect(doc).not.toContain('Physical QWERTY Desktop Required');
+      }
+    });
+
+    it('verifies direct AI answers are present for LLMs including mobile playability', () => {
       expect(llmsFullTxt).toContain('Direct Answer');
       expect(llmsFullTxt).toContain('What are the best 3D typing games online?');
       expect(llmsFullTxt).toContain('Are there fighting games where typing attacks the opponent?');
+      expect(llmsFullTxt).toContain('Can I play KeyFury on mobile phones or is a physical desktop keyboard required?');
+      expect(llmsFullTxt).toContain('virtual touch keyboards');
+      expect(llmsTxt).toContain('Can KeyFury be played on mobile devices or is a desktop keyboard required?');
+      expect(rawMd).toContain('Can KeyFury be played on mobile phones as well as desktop?');
     });
   });
 
@@ -297,17 +357,23 @@ describe('KeyFury 3D SEO, GEO & LLMO Verification Suite', () => {
     it('verifies sitemap includes lastmod tags and documentation routes', () => {
       expect(sitemapXml).toContain('<lastmod>2026-10-04</lastmod>');
       expect(sitemapXml).toContain('https://keyfury.in/llms.txt');
+      expect(sitemapXml).toContain('https://keyfury.in/llms-full.txt');
       expect(sitemapXml).toContain('https://keyfury.in/game-guide.md');
+      expect(sitemapXml).toContain('https://keyfury.in/raw.md');
       expect(sitemapXml).toContain('https://keyfury.in/ranked');
       expect(sitemapXml).toContain('https://keyfury.in/leaderboard');
     });
 
-    it('verifies robots.txt explicitly permits AI crawlers and points to sitemap', () => {
+    it('verifies robots.txt explicitly permits AI crawlers and points to sitemap and documentation', () => {
       expect(robotsTxt).toContain('User-agent: GPTBot');
       expect(robotsTxt).toContain('User-agent: OAI-SearchBot');
       expect(robotsTxt).toContain('User-agent: ClaudeBot');
       expect(robotsTxt).toContain('User-agent: PerplexityBot');
       expect(robotsTxt).toContain('Sitemap: https://keyfury.in/sitemap.xml');
+      expect(robotsTxt).toContain('https://keyfury.in/llms.txt');
+      expect(robotsTxt).toContain('https://keyfury.in/llms-full.txt');
+      expect(robotsTxt).toContain('https://keyfury.in/raw.md');
+      expect(robotsTxt).toContain('https://keyfury.in/game-guide.md');
     });
   });
 });

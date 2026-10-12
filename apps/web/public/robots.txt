@@ -37,5 +37,7 @@ Allow: /
 # LLM Context Documents
 # https://keyfury.in/llms.txt
 # https://keyfury.in/llms-full.txt
+# https://keyfury.in/raw.md
+# https://keyfury.in/game-guide.md
 
 Sitemap: https://keyfury.in/sitemap.xml

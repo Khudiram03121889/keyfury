@@ -6,7 +6,7 @@
 
 ## 1. Game Mechanics Summary
 
-KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fighting game powered by Three.js and WebGL. It transforms standard typing practice into high-intensity 1v1 martial arts duels.
+KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fighting game powered by Three.js and WebGL, fully playable on both desktop and mobile devices. It transforms standard typing practice into high-intensity 1v1 martial arts duels.
 
 ### Key Combat Features
 - **200 HP Health Bar System**: Both fighters start with 200 HP. Land strikes by typing target words accurately to deplete the opponent's health bar.
@@ -18,6 +18,7 @@ KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fight
 - **Combo Overdrive Multipliers**: Flawless word streaks unlock Power Strike (+1), Weapon Finisher (+2), and Overdrive (+3) bonus damage.
 - **-2 HP Error Penalty**: Every miskey immediately subtracts 2 HP from your own health bar, rewarding disciplined accuracy over frantic mashing.
 - **60-to-90s Round Timer**: Duels last 60 to 90 seconds. Win instantly via Knockout (KO) or hold the higher HP percentage when time expires.
+- **Cross-Platform Device Compatibility**: Playable on desktop (Windows, macOS, Linux, ChromeOS) using physical keyboards and on mobile (Android, iOS) using virtual touch keyboards, alongside an installable Android APK.
 - **Four 3D Cybernetic Champions**: Shadow Ronin (Katana Striker), Cyber Valkyrie (Heavy Exo-Brawler), Volt Shinobi (Lightning Rushdown), and Void Assassin (Dimensional Stalker).
 - **Four Dynamic 3D Arenas**: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, and Celestial Void.
 - **5-Second Bot Fallback Matchmaking**: Seamless AI bot warrior integration ensures instant matches at any skill tier without queue delays.
@@ -39,9 +40,9 @@ KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fight
 
 | Game | Platform | Graphics | Combat System | Health System | Matchmaking |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **KeyFury** | Web Browser | **True 3D WebGL (Three.js)** | 1v1 Real-Time Fighting | 200 HP Health Bar + KO | Elo MMR + 5s Bot Fallback |
-| **TypeRacer** | Web Browser | 2D Track Sprites | Text Passage Race | None (Track finish) | Public Lobby Queue |
-| **Monkeytype** | Web Browser | Minimalist Text | Solo WPM Benchmark | None (Time / Word limit) | None (Solo Mode) |
+| **KeyFury** | **Desktop & Mobile Web, Android APK** | **True 3D WebGL (Three.js)** | 1v1 Real-Time Fighting | 200 HP Health Bar + KO | Elo MMR + 5s Bot Fallback |
+| **TypeRacer** | Desktop Web | 2D Track Sprites | Text Passage Race | None (Track finish) | Public Lobby Queue |
+| **Monkeytype** | Desktop Web | Minimalist Text | Solo WPM Benchmark | None (Time / Word limit) | None (Solo Mode) |
 | **Typing of the Dead** | PC / Arcade | 90s Pre-rendered 3D | Arcade Rail-Shooter | Lives / Health counter | Scripted Campaign |
 
 ---
@@ -49,7 +50,10 @@ KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fight
 ## 4. Frequently Asked Questions
 
 ### What is KeyFury?
-KeyFury is a 1v1 real-time 3D action typing fighting game where typing speed and accuracy control cybernetic martial arts fighters in head-to-head WebGL combat.
+KeyFury is a 1v1 real-time 3D action typing fighting game where typing speed and accuracy control cybernetic martial arts fighters in head-to-head WebGL combat across desktop and mobile.
+
+### Can I play KeyFury on mobile devices?
+Yes! KeyFury supports both mobile (Android, iOS) and desktop devices. On mobile phones and tablets, you can type using on-screen virtual touch keyboards. On desktop, any physical keyboard is supported. An Android APK package is also available.
 
 ### How do I play KeyFury?
-Visit `https://keyfury.in/` on any desktop web browser (Chrome, Firefox, Safari, Edge). Choose Ranked, Practice, or Quick Play to start dueling immediately.
+Visit `https://keyfury.in/` on any desktop or mobile web browser (Chrome, Firefox, Safari, Edge) or open the Android APK app. Choose Ranked, Practice, or Quick Play to start dueling immediately.

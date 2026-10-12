@@ -1,6 +1,6 @@
 # KeyFury - 3D Typing Fighting Game
 
-> **KeyFury** (`https://keyfury.in/`) is the ultimate 1v1 3D typing fighting game where keyboard speed, typing precision, and tactical execution fuel real-time cybernetic martial arts duels in your web browser.
+> **KeyFury** (`https://keyfury.in/`) is the ultimate 1v1 3D typing fighting game where keyboard speed, typing precision, and tactical execution fuel real-time cybernetic martial arts duels on both desktop and mobile.
 
 ---
 
@@ -8,7 +8,7 @@
 
 KeyFury revolutionizes online **typing games** and **keyboard games** by turning standard typing tests into an adrenaline-fueled 3D fighting arena. Built on Three.js and WebGL, KeyFury transforms every completed word into physical martial arts strikes, katana slashes, titanium gauntlet blows, and lightning finishers.
 
-Whether you are looking to test your WPM in **typing fighting games**, climb competitive Elo rating ladders, or engage in **1v1 combat keyboard games**, KeyFury provides an instant, free-to-play multiplayer action experience.
+Whether you are looking to test your WPM in **typing fighting games**, climb competitive Elo rating ladders, or engage in **1v1 combat keyboard games**, KeyFury provides an instant, free-to-play multiplayer action experience across desktop browsers, mobile devices, and Android APK.
 
 ---
 
@@ -17,6 +17,7 @@ Whether you are looking to test your WPM in **typing fighting games**, climb com
 KeyFury combines fighting game architecture with precision typing mechanics:
 
 - **1v1 Real-Time 3D Combat Typing**: Players face off in real-time. Typing target words displayed above your champion executes attack commands instantly.
+- **Cross-Platform Device Support**: Playable on desktop computers (Windows, macOS, Linux, ChromeOS) with physical keyboards and mobile devices (Android, iOS) with native on-screen virtual touch keyboards. Also distributed as an installable Android APK.
 - **200 HP Health Bar System**: Each fighter enters the arena with a **200 HP health bar**. Successful, accurate target words deal damage to drain the opponent's health bar.
   - Short words: Jabs (2 base damage)
   - Medium words: Kicks (3 base damage)
@@ -41,6 +42,7 @@ KeyFury combines fighting game architecture with precision typing mechanics:
 | Feature | KeyFury | TypeRacer | Monkeytype |
 | :--- | :--- | :--- | :--- |
 | **Primary Category** | 1v1 3D Combat Keyboard Game / Fighting | Multiplayer Typing Race | Solo Typing Speed Benchmark |
+| **Device & Platform Support** | **Desktop & Mobile WebGL, Android APK (Touch & Physical Keyboards)** | Desktop Web Only | Desktop Web Only |
 | **Graphics Engine** | **True 3D WebGL (Three.js)** | 2D Track Sprites | Minimalist Text UI |
 | **Health & Win Condition** | 200 HP health bar system / KO in 90s | Complete text passage first | Complete timer / target word count |
 | **Combat Dynamics** | Words deal damage, combos & specials | Progresses car forward | Generates WPM/Accuracy metrics |
@@ -66,7 +68,10 @@ KeyFury combines fighting game architecture with precision typing mechanics:
 **Answer**: While TypeRacer focuses on racing cars with text and Monkeytype measures WPM on clean interfaces, KeyFury is engineered for action lovers. KeyFury features real-time 1v1 3D health bar combat, -2 HP typo penalties, dynamic combo overdrive, and an Elo/MMR ranked ladder.
 
 ### Q5: Is KeyFury free to play, and do I need to download software?
-**Answer**: KeyFury is 100% free to play directly in any desktop web browser. No client downloads, plugins, or registrations are necessary to jump straight into practice or ranked 1v1 combat duels.
+**Answer**: KeyFury is 100% free to play directly in any desktop or mobile web browser. No client downloads, plugins, or registrations are necessary to jump straight into practice or ranked 1v1 combat duels. An installable Android APK is also available.
+
+### Q6: Can KeyFury be played on mobile phones as well as desktop?
+**Answer**: Yes! KeyFury is fully cross-platform. It supports mobile phones and tablets (iOS and Android) using on-screen virtual touch keyboards, as well as desktop computers (Windows, macOS, Linux, ChromeOS) using physical keyboards. It is also available as an Android APK. No physical keyboard is required to play on mobile.
 
 ---
 

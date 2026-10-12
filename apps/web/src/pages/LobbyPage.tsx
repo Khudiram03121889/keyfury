@@ -714,7 +714,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
       })()}
 
       {/* Active Champion & Active Arena Selection Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '18px' }}>
+      <div className="lobby-hero-arena-row">
         {/* Active Champion Lobby Banner */}
         {(() => {
           const activeFighter = getCharacterDefinition(selectedCharacter);
@@ -729,59 +729,49 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
 
           return (
             <div
-              className="glass-panel"
+              className="glass-panel lobby-hero-arena-card"
               onClick={() => {
                 soundManager.playClick();
                 setIsCharacterModalOpen(true);
               }}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 18px',
-                borderRadius: '14px',
-                cursor: 'pointer',
                 border: `1px solid ${activeFighter.theme.primaryColor}88`,
-                boxShadow: `0 0 20px ${activeFighter.theme.glowColor}`,
+                boxShadow: `0 0 16px ${activeFighter.theme.glowColor}`,
                 background: `linear-gradient(135deg, ${activeFighter.theme.primaryColor}18 0%, rgba(15, 23, 42, 0.85) 100%)`,
-                transition: 'all 0.25s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '12px',
-                  overflow: 'hidden',
-                  backgroundColor: 'rgba(10, 15, 26, 0.8)',
-                  border: `1px solid ${activeFighter.theme.primaryColor}`,
-                  flexShrink: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div
+                  className="lobby-hero-arena-avatar"
+                  style={{
+                    border: `1px solid ${activeFighter.theme.primaryColor}`,
+                  }}
+                >
                   <img
                     src={portraitSrc}
                     alt={activeFighter.name}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
-                <div style={{ textAlign: 'left' }}>
+                <div style={{ textAlign: 'left', minWidth: 0 }}>
                   <div style={{
-                    fontSize: '0.72rem',
+                    fontSize: '0.68rem',
                     color: activeFighter.theme.primaryColor,
                     fontWeight: 800,
                     letterSpacing: '0.5px',
                     textTransform: 'uppercase',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px'
+                    gap: '4px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
                   }}>
                     <span>CHAMPION</span>
                     <span>•</span>
                     <span>{archetypeIcon} {activeFighter.archetypeLabel}</span>
                   </div>
-                  <div style={{ fontSize: '1.02rem', fontWeight: 900, color: 'var(--text-heading)', marginTop: '1px' }}>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 900, color: 'var(--text-heading)', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {activeFighter.name}
                   </div>
                 </div>
@@ -796,15 +786,16 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                   setIsCharacterModalOpen(true);
                 }}
                 style={{
-                  padding: '6px 12px',
-                  fontSize: '0.75rem',
+                  padding: '5px 10px',
+                  fontSize: '0.72rem',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  borderColor: `${activeFighter.theme.primaryColor}66`
+                  borderColor: `${activeFighter.theme.primaryColor}66`,
+                  flexShrink: 0
                 }}
               >
-                <Sparkles size={13} color={activeFighter.theme.primaryColor} />
+                <Sparkles size={12} color={activeFighter.theme.primaryColor} />
                 <span>Change</span>
               </button>
             </div>
@@ -818,71 +809,49 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
 
           return (
             <div
-              className="glass-panel"
+              className="glass-panel lobby-hero-arena-card"
               onClick={() => {
                 soundManager.playClick();
                 setIsArenaModalOpen(true);
               }}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 18px',
-                borderRadius: '14px',
-                cursor: 'pointer',
                 border: `1px solid ${activeArenaDef.theme.primaryColor}88`,
-                boxShadow: `0 0 20px ${activeArenaDef.theme.ambientGlow}`,
+                boxShadow: `0 0 16px ${activeArenaDef.theme.ambientGlow}`,
                 background: `linear-gradient(135deg, ${activeArenaDef.theme.primaryColor}18 0%, rgba(15, 23, 42, 0.85) 100%)`,
-                transition: 'all 0.25s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '12px',
-                  overflow: 'hidden',
-                  backgroundColor: 'rgba(10, 15, 26, 0.8)',
-                  border: `1px solid ${activeArenaDef.theme.primaryColor}`,
-                  flexShrink: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div
+                  className="lobby-hero-arena-avatar"
+                  style={{
+                    border: `1px solid ${activeArenaDef.theme.primaryColor}`,
+                  }}
+                >
                   <img
                     src={arenaBg}
                     alt={activeArenaDef.name}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
-                <div style={{ textAlign: 'left' }}>
+                <div style={{ textAlign: 'left', minWidth: 0 }}>
                   <div style={{
-                    fontSize: '0.72rem',
+                    fontSize: '0.68rem',
                     color: activeArenaDef.theme.primaryColor,
                     fontWeight: 800,
                     letterSpacing: '0.5px',
                     textTransform: 'uppercase',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    flexWrap: 'wrap'
+                    gap: '4px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
                   }}>
                     <span>BATTLEGROUND</span>
                     <span>•</span>
                     <span>{activeArenaDef.subtitle}</span>
-                    <span>•</span>
-                    <span style={{
-                      backgroundColor: `${activeArenaDef.theme.primaryColor}22`,
-                      color: activeArenaDef.theme.primaryColor,
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      border: `1px solid ${activeArenaDef.theme.primaryColor}44`,
-                      fontSize: '0.70rem'
-                    }}>
-                      🔥 {mapCounts[activeArenaDef.id] ?? 0} Warriors Online
-                    </span>
                   </div>
-                  <div style={{ fontSize: '1.02rem', fontWeight: 900, color: 'var(--text-heading)', marginTop: '1px' }}>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 900, color: 'var(--text-heading)', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {getCleanArenaName(activeArenaDef.name)}
                   </div>
                 </div>
@@ -897,15 +866,16 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                   setIsArenaModalOpen(true);
                 }}
                 style={{
-                  padding: '6px 12px',
-                  fontSize: '0.75rem',
+                  padding: '5px 10px',
+                  fontSize: '0.72rem',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  borderColor: `${activeArenaDef.theme.primaryColor}66`
+                  borderColor: `${activeArenaDef.theme.primaryColor}66`,
+                  flexShrink: 0
                 }}
               >
-                <Compass size={13} color={activeArenaDef.theme.primaryColor} />
+                <Compass size={12} color={activeArenaDef.theme.primaryColor} />
                 <span>Change</span>
               </button>
             </div>
@@ -913,260 +883,249 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
         })()}
       </div>
 
-      <div className="glass-panel" style={{ padding: '24px 18px', textAlign: 'center' }}>
+      <div className="glass-panel lobby-duel-select-panel">
         {mode === 'select' && (
           <div className="lobby-duel-select-grid">
             <div style={{ textAlign: 'center' }}>
-              <h2 style={{ fontSize: 'clamp(1.5rem, 4vw, 2.2rem)', fontWeight: 800, marginBottom: '6px', color: 'var(--text-heading)' }}>Choose Duel Mode</h2>
-              <p style={{ color: 'var(--text-muted)', marginBottom: '18px', fontSize: '0.9rem' }}>Select live human 1v1 duel, practice vs AI Bot, or challenge a friend.</p>
-
-            {/* Mode Badge Banner */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'var(--pill-bg)',
-              padding: '6px 16px',
-              borderRadius: '12px',
-              marginBottom: '20px',
-              border: '1px solid rgba(236, 72, 153, 0.4)',
-              background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%)',
-              color: 'var(--text-main)',
-              fontWeight: 800,
-              fontSize: '0.85rem'
-            }}>
-              🏆 Ranked Competitive 1v1 Mode
-            </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                <h2 style={{ fontSize: 'clamp(1.15rem, 2.5vw, 1.4rem)', fontWeight: 800, margin: 0, color: 'var(--text-heading)' }}>Choose Duel Mode</h2>
+                <span style={{
+                  backgroundColor: 'var(--pill-bg)',
+                  padding: '2px 8px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(236, 72, 153, 0.4)',
+                  background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%)',
+                  color: 'var(--text-main)',
+                  fontWeight: 800,
+                  fontSize: '0.74rem'
+                }}>
+                  🏆 Ranked 1v1
+                </span>
+              </div>
+              <p style={{ color: 'var(--text-muted)', marginBottom: '10px', fontSize: '0.78rem' }}>Live human 1v1 duel, practice vs AI Bot, or challenge a friend.</p>
 
             {/* Guest Ranked Lock Callout */}
             {activeUser.isGuest && queueType === 'ranked' && (
               <div style={{
-                margin: '0 auto 20px auto',
+                margin: '0 auto 10px auto',
                 maxWidth: '540px',
-                padding: '12px 16px',
-                borderRadius: '12px',
+                padding: '8px 12px',
+                borderRadius: '10px',
                 backgroundColor: 'rgba(236, 72, 153, 0.12)',
                 border: '1px solid rgba(236, 72, 153, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: '10px'
+                gap: '8px'
               }}>
-                <div style={{ textAlign: 'left', flex: 1, minWidth: '200px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '0.85rem', color: '#f43f5e', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <LogIn size={14} /> Ranked Mode Requires an Account
+                <div style={{ textAlign: 'left', flex: 1, minWidth: '180px' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.8rem', color: '#f43f5e', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <LogIn size={13} /> Ranked Requires Account
                   </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Create your account in 5 seconds to earn MMR rating, rank badges, & leaderboard placement.
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                    Register to earn MMR & rank badges.
                   </div>
                 </div>
                 <button
                   type="button"
                   className="btn-primary"
                   onClick={() => onOpenAuth?.('register')}
-                  style={{ padding: '6px 12px', fontSize: '0.78rem', whiteSpace: 'nowrap', backgroundColor: '#ec4899' }}
+                  style={{ padding: '5px 10px', fontSize: '0.74rem', whiteSpace: 'nowrap', backgroundColor: '#ec4899' }}
                 >
                   Create Account
                 </button>
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '28px' }}>
+            <div className="lobby-duel-modes-row">
+              {/* Box 1: Quick Duel */}
               <button
-                className="glass-panel"
+                type="button"
+                className="glass-panel lobby-mode-box"
                 onClick={initiateQuickDuel}
                 data-testid="start-game-btn"
                 aria-label="Start Game"
                 style={{
-                  padding: '24px 16px',
                   cursor: 'pointer',
-                  border: '1px solid rgba(56, 189, 248, 0.3)',
-                  transition: 'all 0.2s ease',
-                  textAlign: 'center'
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  background: 'linear-gradient(145deg, rgba(56, 189, 248, 0.08) 0%, rgba(15, 23, 42, 0.85) 100%)',
                 }}
               >
                 <div style={{
-                  width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(56, 189, 248, 0.15)',
-                  color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px'
+                  width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.15)',
+                  color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center'
                 }}>
-                  <Users size={24} />
+                  <Users size={20} />
                 </div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-heading)' }}>Start Game (Quick Duel) <span className="kbd-badge">Enter</span></h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Match with earliest waiting human player</p>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-heading)', lineHeight: 1.2 }}>
+                    Quick Duel
+                  </div>
+                  <div style={{ fontSize: '0.70rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    Live 1v1
+                  </div>
+                </div>
+                <div style={{
+                  width: '100%',
+                  padding: '5px 4px',
+                  borderRadius: '6px',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  background: 'var(--accent-cyan)',
+                  color: '#020617',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px'
+                }}>
+                  <span>Find Match</span>
+                  <span className="kbd-badge" style={{ fontSize: '0.62rem', padding: '0 3px' }}>↵</span>
+                </div>
               </button>
 
+              {/* Box 2: Practice AI */}
               <div
-                className="glass-panel"
+                className="glass-panel lobby-mode-box"
                 style={{
-                  padding: '20px 16px',
-                  border: '1px solid rgba(74, 222, 128, 0.4)',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between'
+                  border: '1px solid rgba(74, 222, 128, 0.35)',
+                  background: 'linear-gradient(145deg, rgba(74, 222, 128, 0.08) 0%, rgba(15, 23, 42, 0.85) 100%)',
                 }}
               >
-                <div>
-                  <div style={{
-                    width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(74, 222, 128, 0.2)',
-                    color: '#4ade80', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px'
-                  }}>
-                    <Bot size={24} />
-                  </div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '4px', color: '#4ade80' }}>Practice vs AI Bot</h3>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '12px' }}>Adaptive AI scales speed to your WPM</p>
+                <div style={{
+                  width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(74, 222, 128, 0.15)',
+                  color: '#4ade80', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                }}>
+                  <Bot size={20} />
                 </div>
-
-                <div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '10px' }}>
-                    {[
-                      { id: 'adaptive', label: '⚡ Adaptive' },
-                      { id: 'pro', label: '🔥 Pro (90)' },
-                      { id: 'fighter', label: '⚔️ Fighter (60)' },
-                      { id: 'novice', label: '🛡️ Novice (35)' }
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => setBotDifficulty(item.id as any)}
-                        style={{
-                          padding: '6px 6px',
-                          borderRadius: '8px',
-                          fontSize: '0.72rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          border: botDifficulty === item.id ? '1px solid #4ade80' : '1px solid var(--border-card)',
-                          background: botDifficulty === item.id ? 'rgba(74, 222, 128, 0.25)' : 'var(--btn-sec-bg)',
-                          color: botDifficulty === item.id ? '#4ade80' : 'var(--text-muted)',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
+                <div style={{ flex: 1, width: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#4ade80', lineHeight: 1.2 }}>
+                    Practice AI
                   </div>
-
-                  <button
-                    className="btn-primary"
-                    onClick={() => initiateBotDuel(botDifficulty)}
-                    style={{ width: '100%', padding: '8px', fontSize: '0.85rem', background: '#22c55e', borderColor: '#4ade80' }}
+                  <select
+                    value={botDifficulty}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      setBotDifficulty(e.target.value as any);
+                    }}
+                    className="lobby-mode-compact-select"
+                    style={{
+                      border: '1px solid rgba(74, 222, 128, 0.4)',
+                      color: '#4ade80'
+                    }}
                   >
-                    Start Bot Fight
-                  </button>
+                    <option value="adaptive">⚡ Adaptive</option>
+                    <option value="pro">🔥 Pro (90)</option>
+                    <option value="fighter">⚔️ Fighter (60)</option>
+                    <option value="novice">🛡️ Novice (35)</option>
+                  </select>
                 </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => initiateBotDuel(botDifficulty)}
+                  style={{
+                    width: '100%',
+                    padding: '5px 4px',
+                    borderRadius: '6px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: '#22c55e',
+                    borderColor: '#4ade80'
+                  }}
+                >
+                  Fight Bot
+                </button>
               </div>
 
+              {/* Box 3: Challenge Friend */}
               <div
-                className="glass-panel"
+                className="glass-panel lobby-mode-box"
                 style={{
-                  padding: '20px 16px',
-                  border: '1px solid rgba(244, 63, 94, 0.4)',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between'
+                  border: '1px solid rgba(244, 63, 94, 0.35)',
+                  background: 'linear-gradient(145deg, rgba(244, 63, 94, 0.08) 0%, rgba(15, 23, 42, 0.85) 100%)',
                 }}
               >
-                <div>
-                  <div style={{
-                    width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(244, 63, 94, 0.2)',
-                    color: '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px'
-                  }}>
-                    <Link size={24} />
-                  </div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '4px', color: '#f43f5e' }}>Challenge a Friend</h3>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '10px' }}>
-                    Set match timer (60s – 120s). Duration is locked for the match.
-                  </p>
+                <div style={{
+                  width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.15)',
+                  color: '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                }}>
+                  <Link size={20} />
                 </div>
-
-                <div>
-                  {/* Timer selection pills */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px', marginBottom: '8px' }}>
-                    {[60, 75, 90, 120].map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => setChallengeDuration(sec)}
-                        style={{
-                          padding: '5px 2px',
-                          borderRadius: '8px',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          border: challengeDuration === sec ? '1px solid #f43f5e' : '1px solid var(--border-card)',
-                          background: challengeDuration === sec ? 'rgba(244, 63, 94, 0.25)' : 'var(--btn-sec-bg)',
-                          color: challengeDuration === sec ? '#f43f5e' : 'var(--text-muted)',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        {sec}s
-                      </button>
-                    ))}
+                <div style={{ flex: 1, width: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#f43f5e', lineHeight: 1.2 }}>
+                    Challenge
                   </div>
-
-                  {/* Range slider for custom duration */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                    <input
-                      type="range"
-                      min={60}
-                      max={120}
-                      step={5}
-                      value={challengeDuration}
-                      onChange={(e) => setChallengeDuration(Math.min(120, Math.max(60, Number(e.target.value) || 60)))}
-                      style={{ flex: 1, accentColor: '#f43f5e', cursor: 'pointer' }}
-                    />
-                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f43f5e', minWidth: '38px', textAlign: 'right' }}>
-                      {challengeDuration}s
-                    </span>
-                  </div>
-
-                  <button
-                    className="btn-primary"
-                    onClick={initiateCreateChallenge}
-                    style={{ width: '100%', padding: '8px', fontSize: '0.85rem', background: '#e11d48', borderColor: '#f43f5e' }}
+                  <select
+                    value={challengeDuration}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      setChallengeDuration(Number(e.target.value));
+                    }}
+                    className="lobby-mode-compact-select"
+                    style={{
+                      border: '1px solid rgba(244, 63, 94, 0.4)',
+                      color: '#f43f5e'
+                    }}
                   >
-                    Create Room ({challengeDuration}s)
-                  </button>
+                    <option value={60}>⏱️ 60s</option>
+                    <option value={75}>⏱️ 75s</option>
+                    <option value={90}>⏱️ 90s</option>
+                    <option value={120}>⏱️ 120s</option>
+                  </select>
                 </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={initiateCreateChallenge}
+                  style={{
+                    width: '100%',
+                    padding: '5px 4px',
+                    borderRadius: '6px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: '#e11d48',
+                    borderColor: '#f43f5e'
+                  }}
+                >
+                  Create Room
+                </button>
               </div>
             </div>
 
             {/* Manual Join Section */}
-            <div style={{ paddingTop: '20px', borderTop: '1px solid var(--border-card)' }}>
-              <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-heading)' }}>Have a Challenge Link or Room Code?</h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginBottom: '14px' }}>Paste the challenge link or room ID below to join your opponent.</p>
-              <div style={{ display: 'flex', gap: '8px', maxWidth: '540px', margin: '0 auto', flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', flex: '1 1 220px' }}>
+            <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-card)' }}>
+              <div style={{ display: 'flex', gap: '8px', maxWidth: '480px', margin: '0 auto', alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: 1 }}>
                   <img
                     src="/logo.jpg"
                     alt="KeyFury Search"
                     style={{
                       position: 'absolute',
-                      left: '10px',
+                      left: '8px',
                       top: '50%',
                       transform: 'translateY(-50%)',
-                      width: '20px',
-                      height: '20px',
-                      borderRadius: '6px',
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '5px',
                       objectFit: 'cover',
                       border: '1px solid rgba(56, 189, 248, 0.5)'
                     }}
                   />
                   <input
                     type="text"
-                    placeholder="Paste link or Room ID"
+                    placeholder="Paste challenge link or room ID to join"
                     value={inputCode}
                     onChange={(e) => setInputCode(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') handleJoinSubmittedCode(); }}
                     style={{
-                      width: '100%', padding: '10px 14px 10px 38px', borderRadius: '10px', background: 'var(--btn-sec-bg)',
-                      border: '1px solid var(--border-card)', color: 'var(--text-main)', fontSize: '0.85rem', outline: 'none'
+                      width: '100%', padding: '7px 10px 7px 32px', borderRadius: '8px', background: 'var(--btn-sec-bg)',
+                      border: '1px solid var(--border-card)', color: 'var(--text-main)', fontSize: '0.78rem', outline: 'none'
                     }}
                   />
                 </div>
-                <button className="btn-primary" onClick={handleJoinSubmittedCode} style={{ padding: '10px 20px', fontSize: '0.85rem', flex: '0 0 auto' }}>
-                  <LogIn size={16} /> Join Duel
+                <button className="btn-primary" onClick={handleJoinSubmittedCode} style={{ padding: '7px 14px', fontSize: '0.78rem', flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <LogIn size={14} /> Join
                 </button>
               </div>
             </div>

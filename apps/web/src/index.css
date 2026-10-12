@@ -658,5 +658,110 @@ body {
   }
 }
 
+/* Lobby Hero & Arena Compact Row */
+.lobby-hero-arena-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.lobby-hero-arena-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lobby-hero-arena-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: rgba(10, 15, 26, 0.8);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Lobby Duel Modes Compact Panel & 3 Square Boxes */
+.lobby-duel-select-panel {
+  padding: 18px 16px !important;
+  text-align: center;
+}
+
+.lobby-duel-modes-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lobby-mode-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 6px;
+  border-radius: 12px;
+  text-align: center;
+  position: relative;
+  transition: all 0.2s ease;
+  min-height: 146px;
+}
+
+.lobby-mode-box:hover {
+  transform: translateY(-2px);
+}
+
+.lobby-mode-compact-select {
+  width: 100%;
+  padding: 4px 2px;
+  font-size: 0.72rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  .lobby-hero-arena-row {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .lobby-hero-arena-card {
+    padding: 8px 8px;
+    border-radius: 10px;
+  }
+  .lobby-hero-arena-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+  .lobby-duel-select-panel {
+    padding: 12px 8px !important;
+  }
+  .lobby-duel-modes-row {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .lobby-mode-box {
+    padding: 8px 4px;
+    border-radius: 10px;
+    min-height: 120px;
+  }
+  .lobby-mode-compact-select {
+    font-size: 0.68rem;
+    padding: 2px 1px;
+  }
+}
+
+
 
 

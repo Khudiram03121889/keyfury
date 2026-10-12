@@ -16,7 +16,8 @@ import {
   Box,
   Layers,
   Flame,
-  Globe
+  Globe,
+  Smartphone
 } from 'lucide-react';
 import { GuestProfile } from '../lib/supabase';
 import { soundManager } from '../audio/SoundManager';
@@ -140,12 +141,17 @@ const FAQS = [
   {
     question: 'What is KeyFury?',
     answer:
-      'KeyFury is a free, web-based 3D typing fighting game powered by WebGL and Three.js. Keystrokes directly trigger real-time martial arts strikes, combos, and specials between 3D champions in cinematic arenas. Instead of passive WPM tests, players duel in fast-paced 60-to-90-second 1v1 battles to deplete the opponent\'s 200 HP health bar.'
+      'KeyFury is a free, web-based 3D typing fighting game powered by WebGL and Three.js. Keystrokes directly trigger real-time martial arts strikes, combos, and specials between 3D champions in cinematic arenas. Instead of passive WPM tests, players duel in fast-paced 60-to-90-second 1v1 battles to deplete the opponent\'s 200 HP health bar. Playable seamlessly on both desktop and mobile devices.'
   },
   {
     question: 'How does 3D typing fighting combat work?',
     answer:
       'Both warriors enter the arena with 200 HP. Players receive synchronized, seeded word decks. Typing short words executes rapid Jabs, medium words trigger Kicks, and long words launch Heavy Strikes. Consecutive error-free words build combo streaks for bonus damage and weapon finishers. Each typing error incurs a -2 HP penalty, penalizing reckless mashing and rewarding pinpoint typing accuracy.'
+  },
+  {
+    question: 'Can I play KeyFury on mobile devices as well as desktop?',
+    answer:
+      'Yes! KeyFury is fully optimized for cross-platform play across desktop and mobile devices. On mobile phones and tablets (iOS and Android), you can battle using on-screen virtual touch keyboards. On desktop computers (Windows, macOS, Linux, ChromeOS), you can play with any physical keyboard. An Android APK build is also available for direct mobile play.'
   },
   {
     question: 'What 3D champions and arenas are available in KeyFury?',
@@ -155,12 +161,12 @@ const FAQS = [
   {
     question: 'Is KeyFury free to play, and do I need to download software?',
     answer:
-      'Yes, KeyFury is 100% free to play directly in any modern desktop web browser (Chrome, Firefox, Safari, Edge). No downloads, plugins, or account registration are required—guest accounts start instantly with one keystroke.'
+      'Yes, KeyFury is 100% free to play directly in any modern desktop or mobile web browser (Chrome, Firefox, Safari, Edge). No downloads, plugins, or account registration are required—guest accounts start instantly with one keystroke or tap. Android users can also install the APK directly.'
   },
   {
     question: 'How does KeyFury compare to Monkeytype, TypeRacer, and Typing of the Dead?',
     answer:
-      'Unlike Monkeytype (solo metric benchmarks) or TypeRacer (car racing text snippets), KeyFury delivers true 1v1 action fighting game combat with real-time 3D models, health bars, dynamic camera pans, and Elo MMR matchmaking. Unlike retro rail-shooters like Typing of the Dead, KeyFury runs directly in the browser with competitive real-time multiplayer and instant AI bot fallback.'
+      'Unlike Monkeytype (solo metric benchmarks) or TypeRacer (car racing text snippets), KeyFury delivers true 1v1 action fighting game combat with real-time 3D models, health bars, dynamic camera pans, and Elo MMR matchmaking on both desktop and mobile. Unlike retro rail-shooters like Typing of the Dead, KeyFury runs directly in the browser with competitive real-time multiplayer and instant AI bot fallback.'
   },
   {
     question: 'How does the bot matchmaking fallback work?',
@@ -295,7 +301,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
         >
           Experience the adrenaline of real-time 1v1 typing combat powered by Three.js 3D WebGL.
           Master 4 champions across 4 arenas. Type target words accurately to deal damage, build lethal combos,
-          and drain your rival's 200 HP health bar in high-stakes 90-second duels.
+          and drain your rival's 200 HP health bar in high-stakes 90-second duels. Playable seamlessly on both Desktop and Mobile with physical or on-screen touch keyboards.
         </p>
 
         {/* Quick Highlights Pill Badges */}
@@ -320,6 +326,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
           </span>
           <span className="glass-panel scroll-reveal-badge" style={{ padding: '6px 14px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 700, color: '#10b981', '--reveal-delay': '225ms' } as React.CSSProperties}>
             <Shield size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 200 HP Health Bar
+          </span>
+          <span className="glass-panel scroll-reveal-badge" style={{ padding: '6px 14px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 700, color: '#a855f7', '--reveal-delay': '300ms' } as React.CSSProperties}>
+            <Smartphone size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Desktop & Mobile Cross-Play
           </span>
         </div>
 
@@ -353,7 +362,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
               fontSize: '0.84rem'
             }}
           >
-            <span><Keyboard size={14} style={{ verticalAlign: 'middle' }} /> Physical QWERTY Desktop Required</span>
+            <span><Smartphone size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} /><Keyboard size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} /> Playable on Desktop & Mobile (Touch & Physical Keyboards)</span>
             <span>•</span>
             <span>Instant Free Guest Play</span>
             <span>•</span>
@@ -707,11 +716,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
               <tr>
                 <td style={{ padding: '14px 20px', fontWeight: 600, color: 'var(--text-main)' }}>Platform & Accessibility</td>
                 <td style={{ padding: '14px 20px', fontWeight: 700, color: 'var(--accent-cyan)', background: 'rgba(56, 189, 248, 0.08)' }}>
-                  100% Free WebGL in Browser
+                  Desktop & Mobile WebGL (Touch & Physical Keyboards, Android APK)
                 </td>
-                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Free Browser</td>
-                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Free Browser</td>
-                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Steam / Paid Download</td>
+                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Desktop Browser Only</td>
+                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Desktop Browser Only</td>
+                <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>Steam / Paid Download Only</td>
               </tr>
             </tbody>
           </table>
