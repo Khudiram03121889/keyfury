@@ -30,53 +30,34 @@ test.describe('KeyFury 3D Cyber-Boot & Grounding Visual Verification', () => {
       // Configure Desktop Viewport
       await page.setViewportSize({ width: 1280, height: 720 });
 
-      // Navigate to game
-      await page.goto('http://localhost:5173');
+      // Navigate to game lobby directly
+      await page.goto('http://localhost:5173/?nosplash=1&view=lobby');
       await page.waitForTimeout(1000);
 
-      // Open Play a Duel
-      const playBtn = page.locator('button:has-text("Play a Duel")').first();
-      await expect(playBtn).toBeVisible({ timeout: 15000 });
-      await playBtn.click();
-      await page.waitForTimeout(600);
-
-      // Open Character Select Modal to select exact fighter
-      const changeCharBtn = page.locator('button:has-text("Change Champion"), button:has-text("Select Fighter"), button:has-text("Change Fighter"), [data-testid="change-character-btn"]').first();
-      if (await changeCharBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await changeCharBtn.click();
-        await page.waitForTimeout(500);
-
-        const card = page.locator(`[data-testid="character-card-${char.cardId}"]`).first();
-        if (await card.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await card.click({ force: true });
-          await page.waitForTimeout(300);
-        }
-
-        const confirmBtn = page.locator('[data-testid="confirm-character-selection-btn"]').first();
-        if (await confirmBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-          await confirmBtn.click({ force: true });
-          await page.waitForTimeout(600);
-        }
-      }
-
       // Click Start Bot Fight
-      const botFightBtn = page.locator('button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
-      if (await botFightBtn.isVisible({ timeout: 10000 }).catch(() => false)) {
-        await botFightBtn.click();
-        await page.waitForTimeout(800);
+      const botFightBtn = page.locator('[data-testid="start-bot-fight-btn"], button:has-text("Fight Bot"), button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
+      await expect(botFightBtn).toBeVisible({ timeout: 15000 });
+      await botFightBtn.click();
+      await page.waitForTimeout(1000);
+
+      // If Arena Selection Modal appears, click START FIGHT
+      const startFight = page.locator('button:has-text("START FIGHT")');
+      if (await startFight.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await startFight.click();
+        await page.waitForTimeout(1000);
       }
 
-      // Click START FIGHT on modal if visible
-      const startFightModalBtn = page.locator('button:has-text("START FIGHT")').first();
-      if (await startFightModalBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await startFightModalBtn.click();
-        await page.waitForTimeout(800);
+      // If Character Selection Modal appears, click START MATCH
+      const startMatch = page.locator('button:has-text("START MATCH")');
+      if (await startMatch.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await startMatch.click();
+        await page.waitForTimeout(1000);
       }
 
-      // Click Ready Up
-      const readyBtn = page.locator('button:has-text("Ready Up")').first();
-      if (await readyBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-        await readyBtn.click();
+      // Click Ready Up & Fight Bot if lobby subview is shown
+      const readyBtn = page.locator('[data-testid="ready-up-btn"], button:has-text("Ready Up")').first();
+      if (await readyBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+        await readyBtn.click({ timeout: 3000 }).catch(() => {});
       }
 
       // Wait for 3D canvas

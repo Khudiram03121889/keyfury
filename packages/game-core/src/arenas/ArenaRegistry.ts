@@ -76,6 +76,63 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDefinition> = {
     platformRatio: 0.71,
     portraitPlatformRatio: 0.74,
     icon: 'Moon'
+  },
+  quarry_3d: {
+    id: 'quarry_3d',
+    name: 'KGF Industrial Quarry',
+    subtitle: 'Deep Dust Basin',
+    tagline: 'Where steel crashes against raw stone and dust never settles.',
+    lore: 'A high-stakes heavy industrial open-pit mine carved into sheer canyon cliffs, flanked by rumbling dump trucks, towering steel conveyors, and dust storms.',
+    theme: {
+      primaryColor: '#f59e0b',
+      secondaryColor: '#d97706',
+      accentColor: '#fbbf24',
+      ambientGlow: 'rgba(245, 158, 11, 0.45)',
+      groundParticleColor: '#fbbf24',
+      particlePalette: ['#f59e0b', '#d97706', '#fbbf24', '#78350f'],
+      lightingMood: 'daylight'
+    },
+    platformRatio: 0.72,
+    portraitPlatformRatio: 0.75,
+    icon: 'Hammer'
+  },
+  forgotten_kingdom: {
+    id: 'forgotten_kingdom',
+    name: 'The Forgotten Kingdom',
+    subtitle: 'Ancient Mountain Pagoda',
+    tagline: 'Where forgotten gods slumber beneath twilight lanterns.',
+    lore: 'A mystical high-altitude temple platform perched atop ancient misty peaks, adorned with a massive sacred bronze bell, dragon guardian statues, and glowing arcane runic seals.',
+    theme: {
+      primaryColor: '#10b981',
+      secondaryColor: '#059669',
+      accentColor: '#06b6d4',
+      ambientGlow: 'rgba(16, 185, 129, 0.45)',
+      groundParticleColor: '#34d399',
+      particlePalette: ['#10b981', '#059669', '#06b6d4', '#f59e0b'],
+      lightingMood: 'astral'
+    },
+    platformRatio: 0.72,
+    portraitPlatformRatio: 0.74,
+    icon: 'Castle'
+  },
+  cyber_dockyard: {
+    id: 'cyber_dockyard',
+    name: 'Cyber Dockyard 42',
+    subtitle: 'Neo-Harbor Sector D-02',
+    tagline: 'Deep water, electric rain, and towering steel cranes.',
+    lore: 'A rain-soaked industrial maritime terminal surrounded by neon-lit mega-freighters, towering gantry cranes, holographic harbor warnings, and shimmering water reflections.',
+    theme: {
+      primaryColor: '#06b6d4',
+      secondaryColor: '#0891b2',
+      accentColor: '#38bdf8',
+      ambientGlow: 'rgba(6, 182, 212, 0.45)',
+      groundParticleColor: '#67e8f9',
+      particlePalette: ['#06b6d4', '#0891b2', '#38bdf8', '#ec4899'],
+      lightingMood: 'neon_night'
+    },
+    platformRatio: 0.73,
+    portraitPlatformRatio: 0.75,
+    icon: 'Anchor'
   }
 };
 

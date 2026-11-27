@@ -1,11 +1,27 @@
 import { Client as ColyseusClient, Room } from 'colyseus.js';
+import { DEFAULT_CHARACTER_ID } from '@keyfury/game-core';
+import { isNativeApp } from './isNativeApp';
 
-const serverUrl = import.meta.env.VITE_GAME_SERVER_URL || 'ws://localhost:2567';
+const LIVE_RENDER_URL = 'wss://keyfury-lfqq.onrender.com';
+const envUrl = import.meta.env.VITE_GAME_SERVER_URL;
 
-export const colyseusClient = new ColyseusClient(serverUrl);
+// On native APK (or deployed non-localhost builds), connect to the live Render game server.
+// On local dev (localhost / 127.0.0.1), connect to the local game server (VITE_GAME_SERVER_URL or ws://localhost:2567).
+const isNative = typeof window !== 'undefined' ? isNativeApp() : false;
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const resolvedServerUrl = isNative
+  ? LIVE_RENDER_URL
+  : isLocalHost
+  ? (envUrl || 'ws://localhost:2567')
+  : (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_RENDER_URL);
+
+export const colyseusClient = new ColyseusClient(resolvedServerUrl);
 
 export async function joinQuickQueue(profileId: string, displayName: string, mmr?: number, characterId?: string, arenaId?: string): Promise<Room> {
-  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || 'shadow_ronin';
+  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
   return await colyseusClient.joinOrCreate('duel_room', {
     profileId,
@@ -25,7 +41,7 @@ export async function createChallengeRoom(
   arenaId?: string,
   matchDuration: number = 60
 ): Promise<Room> {
-  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || 'shadow_ronin';
+  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
   const clampedDuration = Math.min(120, Math.max(60, matchDuration));
   return await colyseusClient.create('duel_room', {
@@ -41,7 +57,7 @@ export async function createChallengeRoom(
 
 export async function fetchLiveMapStats(): Promise<{ counts: Record<string, number>; totalOnline: number }> {
   try {
-    const httpBase = serverUrl.replace(/^ws(s)?:/, 'http$1:');
+    const httpBase = resolvedServerUrl.replace(/^ws(s)?:/, 'http$1:');
     const res = await fetch(`${httpBase}/api/map-stats`);
     if (res.ok) {
       const data = await res.json();
@@ -81,7 +97,7 @@ export async function fetchLiveMapStats(): Promise<{ counts: Record<string, numb
 }
 
 export async function joinChallengeRoom(roomId: string, profileId: string, displayName: string, mmr?: number, characterId?: string): Promise<Room> {
-  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || 'shadow_ronin';
+  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   return await colyseusClient.joinById(roomId, {
     profileId,
     displayName,
@@ -98,7 +114,7 @@ export async function startBotDuel(
   characterId?: string,
   arenaId?: string
 ): Promise<Room> {
-  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || 'shadow_ronin';
+  const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
   return await colyseusClient.create('duel_room', {
     profileId,

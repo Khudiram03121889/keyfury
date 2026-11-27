@@ -658,8 +658,9 @@ describe('Milestone 5: MatchPage 3D Integration & Performance Optimization Test 
 
       expect(code).toContain('onIntroComplete={handleIntroComplete}');
       expect(code).toContain('data-testid="typing-deck"');
-      expect(code).toContain('aria-disabled={is3DMode && !isIntroComplete}');
-      expect(code).toMatch(/disabled=\{is3DMode && !isIntroComplete\}/);
+      expect(code).toContain('isCombatInputReady');
+      expect(code).toContain('aria-disabled={!isCombatInputReady}');
+      expect(code).toContain('disabled={!isCombatInputReady}');
     });
   });
 

@@ -1,4 +1,11 @@
-export type ArenaId = 'highland_sanctuary' | 'cyber_rooftop' | 'volcanic_caldera' | 'celestial_void';
+export type ArenaId =
+  | 'highland_sanctuary'
+  | 'cyber_rooftop'
+  | 'volcanic_caldera'
+  | 'celestial_void'
+  | 'quarry_3d'
+  | 'forgotten_kingdom'
+  | 'cyber_dockyard';
 
 export interface ArenaTheme {
   primaryColor: string;

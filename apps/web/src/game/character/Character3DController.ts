@@ -1,15 +1,32 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { getHeroDefinition, HeroDefinition } from './heroes/index.js';
+import { rotateBoneCharSpace } from './heroes/rigUtils.js';
 
-export type CharacterId = 'ronin' | 'shinobi' | 'void' | 'valkyrie';
+export type CharacterId = 'ironman' | 'captain_america' | 'thor' | 'hulk';
 export type CombatState = 'entrance' | 'idle' | 'jab' | 'kick' | 'heavy' | 'weapon' | 'hit_light' | 'hit_heavy' | 'ko' | 'victory';
 
 export function resolveCharacterId(rawId?: string): CharacterId {
   const norm = (rawId || '').toLowerCase();
-  if (norm.includes('shinobi') || norm.includes('raijin')) return 'shinobi';
-  if (norm.includes('void') || norm.includes('nyx')) return 'void';
-  if (norm.includes('valk') || norm.includes('freya')) return 'valkyrie';
-  return 'ronin';
+  if (norm.includes('cap') || norm.includes('america') || norm.includes('steve')) return 'captain_america';
+  if (norm.includes('thor') || norm.includes('odinson') || norm.includes('thunder')) return 'thor';
+  if (norm.includes('hulk') || norm.includes('banner') || norm.includes('gamma')) return 'hulk';
+  return 'ironman';
+}
+
+function linearAttackCurve(progress: number, peak = 0.5): number {
+  const p = Math.max(0, Math.min(1, progress));
+  if (p <= peak) {
+    return peak > 0 ? p / peak : 1;
+  }
+  return peak < 1 ? 1 - (p - peak) / (1 - peak) : 0;
+}
+
+function linearTriangleWave(phase: number): number {
+  const wrapped = ((phase % 1) + 1) % 1;
+  if (wrapped < 0.25) return wrapped * 4;
+  if (wrapped < 0.75) return 2 - wrapped * 4;
+  return wrapped * 4 - 4;
 }
 
 export interface CharacterProfile {
@@ -25,51 +42,61 @@ export interface CharacterProfile {
 }
 
 export const CHARACTER_PROFILES: Record<CharacterId, CharacterProfile> = {
-  ronin: {
-    id: 'ronin',
-    name: 'Shadow Ronin',
-    title: 'Azure Blade // Iaido Master',
-    weapon: 'Azure Plasma Katana',
-    primaryColor: 0x00f0ff,
+  ironman: {
+    id: 'ironman',
+    name: 'Iron Man',
+    title: 'Armored Avenger',
+    weapon: 'Repulsor Gauntlets & Unibeam',
+    primaryColor: 0xef4444,
     glowColor: '#00f0ff',
-    modelFile: '/assets/3d/Shadow_Ronin.glb',
+    modelFile: '/assets/3d/characters/ironman.glb',
+    height: 1.95,
+    scale: 1.0,
+  },
+  captain_america: {
+    id: 'captain_america',
+    name: 'Captain America',
+    title: 'The First Avenger',
+    weapon: 'Vibranium Shield',
+    primaryColor: 0x1e40af,
+    glowColor: '#3b82f6',
+    modelFile: '/assets/3d/characters/captain_america.glb',
     height: 1.98,
     scale: 1.0,
   },
-  shinobi: {
-    id: 'shinobi',
-    name: 'Volt Shinobi',
-    title: 'Thunderstrike // Storm Ninja',
-    weapon: 'Dual Lightning Kunai',
-    primaryColor: 0xffbe0b,
-    glowColor: '#ffbe0b',
-    modelFile: '/assets/3d/Volt_Shinobi.glb',
-    height: 1.98,
+  thor: {
+    id: 'thor',
+    name: 'Thor',
+    title: 'God of Thunder',
+    weapon: 'Mjolnir Hammer',
+    primaryColor: 0x94a3b8,
+    glowColor: '#38bdf8',
+    modelFile: '/assets/3d/characters/thor.glb',
+    height: 2.00,
     scale: 1.0,
   },
-  void: {
-    id: 'void',
-    name: 'Void Assassin',
-    title: 'Shadow Stalker // Rift Stiletto',
-    weapon: 'Dual Void Daggers',
-    primaryColor: 0xb5179e,
-    glowColor: '#b5179e',
-    modelFile: '/assets/3d/Void_Assassin.glb',
-    height: 1.98,
-    scale: 1.0,
-  },
-  valkyrie: {
-    id: 'valkyrie',
-    name: 'Cyber Valkyrie',
-    title: 'Vanguard Exo-Brawler // Kinetic Power Fists',
-    weapon: 'Dual Kinetic Power Fists',
-    primaryColor: 0xff0055,
-    glowColor: '#ff0055',
-    modelFile: '/assets/3d/Cyber_Valkyrie.glb',
-    height: 1.98,
-    scale: 1.0,
+  hulk: {
+    id: 'hulk',
+    name: 'Hulk',
+    title: 'Gamma Goliath',
+    weapon: 'Colossal Fists',
+    primaryColor: 0x15803d,
+    glowColor: '#22c55e',
+    modelFile: '/assets/3d/characters/hulk.glb',
+    height: 2.45,
+    scale: 1.25,
   },
 };
+
+export interface CombatVFXEvent {
+  type: 'jab' | 'kick' | 'heavy' | 'flinch' | 'finisher';
+  fighterId: CharacterId;
+  position: THREE.Vector3;
+  cameraShakeIntensity: number;
+  cameraTiltDeg: number;
+  letterbox: boolean;
+  timeDilation: number;
+}
 
 export interface FighterBones {
   root?: THREE.Bone;
@@ -108,10 +135,15 @@ export interface FighterBones {
  * - Authentic Blender LookDev PBR rendering with glowing cyber conduits
  */
 export class Character3DFighter {
+  public static readonly ARENA_MIN_X = -5.0;
+  public static readonly ARENA_MAX_X = 5.0;
+  public static readonly MIN_DUEL_GAP = 2.4;
+
   public group: THREE.Group;
   public profile: CharacterProfile;
   public side: 'left' | 'right';
   public targetX: number;
+  public desiredTargetX: number;
   public baseY: number = 0;
   public baseZ: number = 0;
 
@@ -130,6 +162,9 @@ export class Character3DFighter {
   public socketBootL: THREE.Group = new THREE.Group();
   public bootMaterials: THREE.MeshStandardMaterial[] = [];
   public baseBootEmissiveIntensities: number[] = [];
+
+  // Combat VFX Event Trigger Callback
+  public onVFXTrigger?: (event: CombatVFXEvent) => void;
 
   private state: CombatState = 'entrance';
   private stateTimer: number = 0;
@@ -154,9 +189,30 @@ export class Character3DFighter {
   private comboStep: number = 0;
   private comboResetTimer: number = 0;
 
-  // Physical contact dynamics: knockback recoil on hit + typing advance
+  // Alternating attack toggle for dynamic Shot A / Shot B cycling
+  public altAttackToggle: boolean = false;
+  public altTierToggle: { jab: boolean; kick: boolean; heavy: boolean; weapon: boolean } = {
+    jab: false,
+    kick: false,
+    heavy: false,
+    weapon: false,
+  };
+  private _currentAttackIsAlt: boolean = false;
+  public get currentAttackIsAlt(): boolean {
+    return this._currentAttackIsAlt;
+  }
+  public heroDef?: HeroDefinition;
+
+  // Blender-authored GLB AnimationMixer & clip actions (used when GLB embeds named animations)
+  public mixer: THREE.AnimationMixer | null = null;
+  public glbActions: Map<string, THREE.AnimationAction> = new Map();
+  public hasGlbAnimations: boolean = false;
+
+  // Physical contact dynamics: knockback recoil + upward hit-lift + typing advance
   private recoilOffset: number = 0;  // backward push on hit, recovers via spring
   private recoilVelocity: number = 0;
+  private hitLiftOffset: number = 0; // temporary upward launch on rising uppercuts
+  private hitLiftVelocity: number = 0;
   private typingAdvance: number = 0; // cumulative forward creep from keystrokes
 
   // Dynamic strike target reference (opponent fighter in arena)
@@ -212,11 +268,13 @@ export class Character3DFighter {
 
   constructor(charId: string, side: 'left' | 'right', loader: GLTFLoader, onLoaded?: () => void) {
     const resolved = resolveCharacterId(charId);
-    this.profile = CHARACTER_PROFILES[resolved] || CHARACTER_PROFILES.ronin;
+    this.profile = CHARACTER_PROFILES[resolved] || CHARACTER_PROFILES.ironman;
+    this.heroDef = getHeroDefinition(this.profile.id);
     this.side = side;
     this.facingSign = side === 'left' ? 1 : -1;
     // ponytail: 3.0m apart (was 3.5m) so lunging strikes visually connect
     this.targetX = side === 'left' ? -1.50 : 1.50;
+    this.desiredTargetX = this.targetX;
 
     this.group = new THREE.Group();
     this.group.name = `Fighter_${side}_${this.profile.id}`;
@@ -252,8 +310,10 @@ export class Character3DFighter {
     };
 
     // Signature point light for elemental signature aura
-    this.glowLight = new THREE.PointLight(this.profile.primaryColor, 1.4, 4.5);
-    this.glowLight.position.set(0, 1.2, 0.4);
+    const isMutedGlow = this.profile.id === 'captain_america' || this.profile.id === 'hulk';
+    const baseGlow = this.profile.id === 'hulk' ? 0.20 : isMutedGlow ? 0.35 : 1.4;
+    this.glowLight = new THREE.PointLight(this.profile.primaryColor, baseGlow, isMutedGlow ? 2.2 : 4.5);
+    this.glowLight.position.set(0, 1.35, this.profile.id === 'hulk' ? 1.15 : 0.4);
     this.group.add(this.glowLight);
 
     // Initial position for entrance walk-in from wings
@@ -268,43 +328,101 @@ export class Character3DFighter {
     loader.load(
       this.profile.modelFile,
       (gltf) => {
-        this.meshObject = gltf.scene;
-        this.meshObject.scale.setScalar(this.profile.scale);
+        if (this.heroDef) {
+          // Normalize Avengers GLBs: rotate native +X forward -> +Z forward, scale to canonical height, ground soles at Y=0
+          const rawScene = gltf.scene;
+          const wrapper = new THREE.Group();
+          wrapper.name = `${this.profile.id}_normalized_root`;
+          rawScene.rotation.y = -Math.PI / 2;
+          wrapper.add(rawScene);
+          wrapper.updateMatrixWorld(true);
 
-        // Discover and map all 20 humanoid skeleton bones
+          const isTransientVfxMesh = (name: string) =>
+            name.startsWith('IronMan_Unibeam') ||
+            name.startsWith('IronMan_OpenPalm') ||
+            name.startsWith('IronMan_Palm_Blast') ||
+            name.startsWith('IronMan_Knuckle_Flash') ||
+            name.startsWith('IronMan_Nano_Ram') ||
+            name.startsWith('IronMan_Leg_Clamp') ||
+            name.startsWith('IronMan_PalmJet') ||
+            name.startsWith('IronMan_BackJet_Flame') ||
+            name.startsWith('IronMan_BootFlame') ||
+            name.startsWith('IronMan_MicroMissile') ||
+            name.startsWith('IronMan_SkyDive_Shockwave');
+
+          const computeStructuralBox = (rootObj: THREE.Object3D) => {
+            rootObj.updateMatrixWorld(true);
+            const b = new THREE.Box3();
+            let count = 0;
+            rootObj.traverse((node) => {
+              if ((node as THREE.Mesh).isMesh && node.visible && !isTransientVfxMesh(node.name || '')) {
+                b.expandByObject(node);
+                count++;
+              }
+            });
+            return count > 0 ? b : new THREE.Box3().setFromObject(rootObj);
+          };
+
+          const rawBox = computeStructuralBox(wrapper);
+          if (!rawBox.isEmpty()) {
+            const rawHeight = Math.max(0.01, rawBox.max.y - rawBox.min.y);
+            const normScale = this.profile.height / rawHeight;
+            rawScene.scale.setScalar(normScale);
+            wrapper.updateMatrixWorld(true);
+
+            const scaledBox = computeStructuralBox(wrapper);
+            const center = scaledBox.getCenter(new THREE.Vector3());
+            rawScene.position.x -= center.x;
+            rawScene.position.z -= center.z;
+            rawScene.position.y -= scaledBox.min.y;
+            wrapper.updateMatrixWorld(true);
+            (this as any)._normScale = normScale;
+          } else {
+            rawScene.scale.setScalar(this.profile.scale);
+            (this as any)._normScale = this.profile.scale;
+          }
+          this.meshObject = wrapper;
+        } else {
+          this.meshObject = gltf.scene;
+          this.meshObject.scale.setScalar(this.profile.scale);
+        }
+
+        // Discover and map all 20 humanoid skeleton bones (supports standard & Mixamo rigs)
         this.meshObject.traverse((child) => {
           if ((child as any).isBone) {
             const bone = child as THREE.Bone;
             const n = bone.name;
-            const key = n.replace(/[._]/g, '').toLowerCase();
+            const key = n.replace(/^mixamorig[:_]?/i, '').replace(/[._:]/g, '').toLowerCase();
             this.restQuats.set(n, bone.quaternion.clone());
+            bone.userData.restQuat = bone.quaternion.clone();
 
             if (key === 'root') this.bones.root = bone;
             else if (key === 'hips') this.bones.hips = bone;
             else if (key === 'spine') this.bones.spine = bone;
-            else if (key === 'chest') this.bones.chest = bone;
+            else if (key === 'chest' || key === 'spine2') this.bones.chest = bone;
             else if (key === 'neck') this.bones.neck = bone;
             else if (key === 'head') this.bones.head = bone;
-            else if (key === 'shoulderl') this.bones.shoulderL = bone;
-            else if (key === 'upperarml') this.bones.upperArmL = bone;
-            else if (key === 'forearml') this.bones.forearmL = bone;
-            else if (key === 'handl') this.bones.handL = bone;
-            else if (key === 'shoulderr') this.bones.shoulderR = bone;
-            else if (key === 'upperarmr') this.bones.upperArmR = bone;
-            else if (key === 'forearmr') this.bones.forearmR = bone;
-            else if (key === 'handr') this.bones.handR = bone;
-            else if (key === 'thighl') this.bones.thighL = bone;
-            else if (key === 'shinl') this.bones.shinL = bone;
-            else if (key === 'footl') this.bones.footL = bone;
-            else if (key === 'thighr') this.bones.thighR = bone;
-            else if (key === 'shinr') this.bones.shinR = bone;
-            else if (key === 'footr') this.bones.footR = bone;
+            else if (key === 'shoulderl' || key === 'leftshoulder') this.bones.shoulderL = bone;
+            else if (key === 'upperarml' || key === 'leftarm') this.bones.upperArmL = bone;
+            else if (key === 'forearml' || key === 'leftforearm') this.bones.forearmL = bone;
+            else if (key === 'handl' || key === 'lefthand') this.bones.handL = bone;
+            else if (key === 'shoulderr' || key === 'rightshoulder') this.bones.shoulderR = bone;
+            else if (key === 'upperarmr' || key === 'rightarm') this.bones.upperArmR = bone;
+            else if (key === 'forearmr' || key === 'rightforearm') this.bones.forearmR = bone;
+            else if (key === 'handr' || key === 'righthand') this.bones.handR = bone;
+            else if (key === 'thighl' || key === 'leftupleg') this.bones.thighL = bone;
+            else if (key === 'shinl' || key === 'leftleg') this.bones.shinL = bone;
+            else if (key === 'footl' || key === 'leftfoot') this.bones.footL = bone;
+            else if (key === 'thighr' || key === 'rightupleg') this.bones.thighR = bone;
+            else if (key === 'shinr' || key === 'rightleg') this.bones.shinR = bone;
+            else if (key === 'footr' || key === 'rightfoot') this.bones.footR = bone;
           }
 
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
             if (mesh.material) {
               const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
               mats.forEach((mat) => {
@@ -312,37 +430,89 @@ export class Character3DFighter {
                 stdMat.depthWrite = true;
                 const matName = stdMat.name || '';
                 const meshName = mesh.name || '';
+                const isShieldMat = meshName.includes('Shield') || matName.startsWith('Shield_');
+                stdMat.side = (this.profile.id === 'captain_america' && !isShieldMat)
+                  ? THREE.FrontSide
+                  : THREE.DoubleSide;
 
-                if (meshName.includes('Dagger') || matName.includes('Dagger')) {
-                  // Vibrant glowing hard-light amethyst dual stiletto blades
-                  stdMat.emissive = new THREE.Color(0xe879f9);
-                  stdMat.emissiveIntensity = 4.5;
-                  stdMat.roughness = 0.30;
-                  stdMat.metalness = 0.30;
-                } else if (matName.includes('Glaive_Blade') || matName.includes('Gauntlet_Core') || (meshName.includes('Gauntlet') && matName.includes('Core'))) {
-                  // Vibrant glowing solar crimson hard-light crescent blade / kinetic power fist core
-                  stdMat.emissive = new THREE.Color(0xff0055);
-                  stdMat.emissiveIntensity = 5.0;
-                  stdMat.roughness = 0.15;
-                  stdMat.metalness = 0.10;
-                } else {
-                  // Authentic Blender Material Preview (LookDev) PBR settings:
-                  if (stdMat.metalness > (this.profile.id === 'valkyrie' ? 0.45 : 0.30)) {
-                    stdMat.metalness = this.profile.id === 'valkyrie' ? 0.45 : 0.30;
+                // Enable anisotropic filtering on all material textures to eliminate grazing-angle blur
+                const textureProps = [stdMat.map, stdMat.normalMap, stdMat.roughnessMap, stdMat.metalnessMap, stdMat.emissiveMap];
+                textureProps.forEach((tex) => {
+                  if (tex) {
+                    tex.anisotropy = 16;
+                    tex.minFilter = THREE.LinearMipmapLinearFilter;
+                    tex.generateMipmaps = true;
+                    tex.needsUpdate = true;
                   }
-                  if (stdMat.roughness < 0.44) {
-                    stdMat.roughness = 0.44;
+                });
+
+                if (matName.includes('Side')) {
+                  // Sleek molded nano-carbon cyber-chassis: metallic 0.80, roughness 0.35, zero emission
+                  stdMat.roughness = 0.35;
+                  stdMat.metalness = 0.80;
+                  stdMat.emissive = new THREE.Color(0x000000);
+                  stdMat.emissiveIntensity = 0.0;
+                } else if (this.profile.id === 'ironman') {
+                  // Preserve Mark 85 metallic crimson/gold sheen and glowing IronMan_* emitters
+                  if (!matName.startsWith('IronMan_')) {
+                    if (stdMat.metalness < 0.72) stdMat.metalness = 0.82;
+                    if (stdMat.roughness > 0.36) stdMat.roughness = 0.28;
+                    if (stdMat.roughness < 0.16) stdMat.roughness = 0.18;
+                  }
+                } else if (this.profile.id === 'captain_america' || this.profile.id === 'thor' || this.profile.id === 'hulk') {
+                  // Preserve Blender-authored Vibranium shield & Uru Mjolnir shaders; prevent specular chest/face glare
+                  if (!matName.startsWith('Shield_') && !matName.startsWith('Mjolnir_')) {
+                    const maxMetal = this.profile.id === 'thor' ? 0.16 : (this.profile.id === 'hulk' ? 0.08 : 0.35);
+                    const minRough = this.profile.id === 'thor' ? 0.58 : (this.profile.id === 'hulk' ? 0.62 : 0.38);
+                    if (stdMat.metalness > maxMetal) stdMat.metalness = maxMetal;
+                    if (stdMat.roughness < minRough) stdMat.roughness = minRough;
                   }
                   if (stdMat.emissiveMap) {
                     stdMat.emissiveIntensity = 1.0;
                   } else if (stdMat.emissive && (stdMat.emissive.r > 0 || stdMat.emissive.g > 0 || stdMat.emissive.b > 0)) {
-                    stdMat.emissiveIntensity = 1.0;
+                    stdMat.emissiveIntensity = matName.startsWith('Mjolnir_') ? 1.8 : 1.0;
                   }
                 }
               });
             }
           }
         });
+
+        // Cache character-space rest world quaternions for Avengers rigs before applying facing rotation
+        if (this.heroDef && this.meshObject) {
+          this.meshObject.rotation.set(0, 0, 0);
+          this.meshObject.updateMatrixWorld(true);
+          const normScale = (this as any)._normScale || 1.0;
+          for (const bone of Object.values(this.bones)) {
+            if (!bone) continue;
+            const wq = new THREE.Quaternion();
+            bone.getWorldQuaternion(wq);
+            bone.userData.charRestWorldQuat = wq.clone();
+            bone.userData.charPropWorldQuat = wq.clone();
+            bone.userData.charNormScale = normScale;
+          }
+          // Fallback procedural A-pose correction only when static GLB lacks baked Blender clips
+          if (this.profile.id === 'thor' && (!gltf.animations || gltf.animations.length === 0)) {
+            const baseR = new THREE.Euler(0, 1.35, 1.22, 'YXZ');
+            const baseL = new THREE.Euler(0, -1.35, -1.22, 'YXZ');
+            const qBaseR = new THREE.Quaternion().setFromEuler(baseR);
+            const qBaseL = new THREE.Quaternion().setFromEuler(baseL);
+            if (this.bones.upperArmR) this.bones.upperArmR.userData.charBaseEuler = baseR;
+            if (this.bones.upperArmL) this.bones.upperArmL.userData.charBaseEuler = baseL;
+            if (this.bones.forearmR?.userData.charRestWorldQuat) {
+              this.bones.forearmR.userData.charRestWorldQuat = qBaseR.clone().multiply(this.bones.forearmR.userData.charRestWorldQuat);
+            }
+            if (this.bones.handR?.userData.charRestWorldQuat) {
+              this.bones.handR.userData.charRestWorldQuat = qBaseR.clone().multiply(this.bones.handR.userData.charRestWorldQuat);
+            }
+            if (this.bones.forearmL?.userData.charRestWorldQuat) {
+              this.bones.forearmL.userData.charRestWorldQuat = qBaseL.clone().multiply(this.bones.forearmL.userData.charRestWorldQuat);
+            }
+            if (this.bones.handL?.userData.charRestWorldQuat) {
+              this.bones.handL.userData.charRestWorldQuat = qBaseL.clone().multiply(this.bones.handL.userData.charRestWorldQuat);
+            }
+          }
+        }
 
         // Initial orientation: Left faces +X (to the right), Right faces -X (to the left)
         const baseFacing = this.facingSign > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -353,6 +523,31 @@ export class Character3DFighter {
         this.attachWeaponSockets();
         // Attach dedicated cyber-boots and greaves to foot bones
         this.attachBootSockets();
+
+        // Attach hero-specific custom props / VFX geometry
+        if (this.heroDef?.attachProps) {
+          this.heroDef.attachProps(this, this.bones);
+        }
+
+        // Bind Blender-authored GLB AnimationClips if present (e.g. Captain America's Idle_Stance, Shield_Rim_Jab, Spartan_Front_Kick, Shield_Vault_Smash)
+        if (gltf.animations && gltf.animations.length > 0) {
+          const animRoot = (this.profile.id === 'captain_america' || this.profile.id === 'hulk' || this.profile.id === 'thor' || this.profile.id === 'ironman') ? gltf.scene : this.meshObject;
+          const mixer = new THREE.AnimationMixer(animRoot);
+          this.mixer = mixer;
+          this.glbActions.clear();
+          gltf.animations.forEach((clip: THREE.AnimationClip) => {
+            const action = mixer.clipAction(clip);
+            action.enabled = false;
+            action.setEffectiveWeight(0);
+            action.play();
+            action.paused = true;
+            this.glbActions.set(clip.name, action);
+          });
+          this.hasGlbAnimations = this.glbActions.has('Idle_Stance');
+          if (this.hasGlbAnimations) {
+            this.applyGlbAnimationState('idle', 0, 0);
+          }
+        }
 
         this.group.add(this.meshObject);
         if (onLoaded) onLoaded();
@@ -387,19 +582,32 @@ export class Character3DFighter {
       this.bones.handL.add(this.socketWeaponL);
     }
 
-    // Weapon geometry is directly rigged and parented in Blender GLB model.
-
     // Track the actual Blender mesh materials for the emissive glow flare system.
     // All 4 character GLBs use emissive textures — we collect every MeshStandardMaterial
     // with an emissiveMap so the attack/keystroke flare multiplier still works.
     if (this.meshObject) {
       this.meshObject.traverse((child) => {
+        // Skip socket nodes and their children
+        let curr: THREE.Object3D | null = child;
+        while (curr && curr !== this.meshObject) {
+          if (
+            curr === this.socketWeaponR ||
+            curr === this.socketWeaponL ||
+            curr === this.socketBootR ||
+            curr === this.socketBootL
+          ) {
+            return;
+          }
+          curr = curr.parent;
+        }
+
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           mats.forEach((mat) => {
             const stdMat = mat as THREE.MeshStandardMaterial;
-            if (stdMat.isMeshStandardMaterial && (stdMat.emissiveMap || (stdMat.emissive && (stdMat.emissive.r > 0 || stdMat.emissive.g > 0 || stdMat.emissive.b > 0)))) {
+            const matName = stdMat.name || '';
+            if (!matName.includes('Side') && stdMat.isMeshStandardMaterial && (stdMat.emissiveMap || (stdMat.emissive && (stdMat.emissive.r > 0 || stdMat.emissive.g > 0 || stdMat.emissive.b > 0)))) {
               if (!this.weaponMaterials.includes(stdMat)) {
                 this.weaponMaterials.push(stdMat);
                 this.baseWeaponEmissiveIntensities.push(stdMat.emissiveIntensity);
@@ -449,6 +657,10 @@ export class Character3DFighter {
     } else {
       bone.quaternion.copy(rest).multiply(qDelta);
     }
+  }
+
+  private setHeroBoneRot(boneKey: keyof FighterBones, x: number, y: number, z: number) {
+    rotateBoneCharSpace(this.bones[boneKey], x, y, z, 'parent');
   }
 
   /**
@@ -509,13 +721,26 @@ export class Character3DFighter {
     if (this.meshObject) {
       this.meshObject.position.x = 0;
       this.meshObject.position.y = 0;
+      this.meshObject.position.z = 0;
       this.meshObject.rotation.x = 0;
       this.meshObject.rotation.z = 0;
       const baseFacing = this.facingSign > 0 ? Math.PI / 2 : -Math.PI / 2;
       this.meshObject.rotation.y = baseFacing;
     }
     this.resetRecoil();
-    this.resetBones();
+    if (this.hasGlbAnimations) {
+      this.applyGlbAnimationState('idle', 0, 0);
+    } else {
+      this.resetBones();
+    }
+  }
+
+  public playIdle() {
+    this.resetToIdle();
+  }
+
+  public playKnockdown() {
+    this.playKnockout();
   }
 
   public triggerEntranceFlair() {
@@ -526,22 +751,34 @@ export class Character3DFighter {
     if (this.state === 'ko') return;
     // Immediate reactive tension twitch & micro-shuffle on letter input
     this.keystrokeTimer = 0.18;
-    this.glowLight.intensity = this.profile.id === 'valkyrie' ? 2.8 : this.profile.id === 'shinobi' ? 3.0 : 2.6;
+    this.glowLight.intensity = 2.6;
     // ponytail: each keystroke inches the fighter toward the opponent (max 0.45m)
     const maxAdvance = 0.45;
-    const step = this.profile.id === 'shinobi' ? 0.035 : this.profile.id === 'valkyrie' ? 0.025 : 0.03;
+    const step = 0.03;
     const raw = Math.abs(this.typingAdvance) + step;
     this.typingAdvance = Math.min(raw, maxAdvance) * this.facingSign;
   }
 
-  public playJab() {
+  private resolveAttackVariant(tier: 'jab' | 'kick' | 'heavy' | 'weapon', variant?: 'A' | 'B'): boolean {
+    if (variant !== undefined) {
+      this._currentAttackIsAlt = variant === 'B';
+      return this._currentAttackIsAlt;
+    }
+    const isAlt = this.altTierToggle[tier];
+    this._currentAttackIsAlt = isAlt;
+    this.altTierToggle[tier] = !isAlt;
+    this.altAttackToggle = !this.altAttackToggle;
+    return isAlt;
+  }
+
+  public playJab(variant?: 'A' | 'B') {
     if (this.state === 'ko') return;
+    const isAlt = this.resolveAttackVariant('jab', variant);
     this.state = 'jab';
     this.stateTimer = 0;
-    // Character-specific attack durations
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.30;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.38;
-    else if (this.profile.id === 'void') this.stateDuration = 0.34;
+    if (this.heroDef?.durations) {
+      this.stateDuration = (isAlt && this.heroDef.durations.jabB) ? this.heroDef.durations.jabB : this.heroDef.durations.jab;
+    }
     else this.stateDuration = 0.34;
 
     if (this.comboResetTimer > 0) {
@@ -550,61 +787,62 @@ export class Character3DFighter {
       this.comboStep = 0;
     }
     this.comboResetTimer = 1.0;
-    this.glowLight.intensity = 2.8;
+    this.glowLight.intensity = this.profile.id === 'hulk' ? 0.32 : this.profile.id === 'thor' ? 0.85 : 2.8;
   }
 
-  public playKick() {
+  public playKick(variant?: 'A' | 'B') {
     if (this.state === 'ko') return;
+    const isAlt = this.resolveAttackVariant('kick', variant);
     this.state = 'kick';
     this.stateTimer = 0;
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.44;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.48;
-    else if (this.profile.id === 'void') this.stateDuration = 0.46;
+    if (this.heroDef?.durations) {
+      this.stateDuration = (isAlt && this.heroDef.durations.kickB) ? this.heroDef.durations.kickB : this.heroDef.durations.kick;
+    }
     else this.stateDuration = 0.42;
 
     this.comboResetTimer = 1.0;
-    this.glowLight.intensity = 3.0;
+    this.glowLight.intensity = this.profile.id === 'hulk' ? 0.34 : this.profile.id === 'thor' ? 0.95 : 3.0;
   }
 
-  public playHeavy() {
+  public playHeavy(variant?: 'A' | 'B') {
     if (this.state === 'ko') return;
+    const isAlt = this.resolveAttackVariant('heavy', variant);
     this.state = 'heavy';
     this.stateTimer = 0;
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.60;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.72;
-    else if (this.profile.id === 'void') this.stateDuration = 0.66;
+    if (this.heroDef?.durations) {
+      this.stateDuration = (isAlt && this.heroDef.durations.heavyB) ? this.heroDef.durations.heavyB : this.heroDef.durations.heavy;
+    }
     else this.stateDuration = 0.66;
 
     this.comboResetTimer = 1.0;
-    this.glowLight.intensity = 3.5;
+    this.glowLight.intensity = this.profile.id === 'hulk' ? 0.36 : this.profile.id === 'thor' ? 1.15 : 3.5;
   }
 
-  public playWeapon() {
+  public playWeapon(variant?: 'A' | 'B') {
     if (this.state === 'ko') return;
+    const isAlt = this.resolveAttackVariant('weapon', variant);
     this.state = 'weapon';
     this.stateTimer = 0;
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.54;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.70;
-    else if (this.profile.id === 'void') this.stateDuration = 0.64;
+    if (this.heroDef?.durations) {
+      this.stateDuration = (isAlt && this.heroDef.durations.weaponB) ? this.heroDef.durations.weaponB : this.heroDef.durations.weapon;
+    }
+    else if (this.heroDef) this.stateDuration = 0.70;
     else this.stateDuration = 0.60;
 
     this.comboResetTimer = 1.0;
-    this.glowLight.intensity = 4.5;
+    this.glowLight.intensity = this.profile.id === 'hulk' ? 0.36 : this.profile.id === 'thor' ? 1.20 : 4.5;
   }
 
   public playHitLight() {
     if (this.state === 'ko') return;
     this.state = 'hit_light';
     this.stateTimer = 0;
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.20;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.26;
-    else if (this.profile.id === 'void') this.stateDuration = 0.22;
-    else this.stateDuration = 0.24;
+    this.stateDuration = 0.24;
 
     this.hitFlashTimer = 0.16;
     this.hitFlashDuration = 0.16;
     this.glowLight.intensity = 4.8;
-    const kb = this.profile.id === 'valkyrie' ? 0.20 : this.profile.id === 'shinobi' ? 0.30 : 0.25;
+    const kb = 0.25;
     this.applyKnockback(kb);
   }
 
@@ -612,15 +850,12 @@ export class Character3DFighter {
     if (this.state === 'ko') return;
     this.state = 'hit_heavy';
     this.stateTimer = 0;
-    if (this.profile.id === 'shinobi') this.stateDuration = 0.42;
-    else if (this.profile.id === 'valkyrie') this.stateDuration = 0.50;
-    else if (this.profile.id === 'void') this.stateDuration = 0.46;
-    else this.stateDuration = 0.46;
+    this.stateDuration = 0.46;
 
     this.hitFlashTimer = 0.24;
     this.hitFlashDuration = 0.24;
     this.glowLight.intensity = 6.2;
-    const kb = this.profile.id === 'valkyrie' ? 0.40 : this.profile.id === 'shinobi' ? 0.60 : 0.50;
+    const kb = 0.50;
     this.applyKnockback(kb);
   }
 
@@ -631,10 +866,34 @@ export class Character3DFighter {
     this.typingAdvance = 0;
   }
 
+  /** Launch the fighter upward temporarily (e.g. Hulk's Rising Uppercut). Gravity returns them to floor cleanly. */
+  public applyAirborneLift(velocity: number) {
+    this.hitLiftVelocity = Math.max(this.hitLiftVelocity, velocity);
+  }
+
   public resetRecoil() {
     this.recoilOffset = 0;
     this.recoilVelocity = 0;
+    this.hitLiftOffset = 0;
+    this.hitLiftVelocity = 0;
     this.typingAdvance = 0;
+  }
+
+  /** Persistently shift fighter's arena anchor (tug-of-war pushback / advance), clamped to arena bounds. */
+  public applyArenaPush(
+    deltaX: number,
+    minX: number = Character3DFighter.ARENA_MIN_X,
+    maxX: number = Character3DFighter.ARENA_MAX_X
+  ) {
+    this.desiredTargetX = THREE.MathUtils.clamp(this.desiredTargetX + deltaX, minX, maxX);
+  }
+
+  /** Reset fighter's arena anchor back to starting duel slot. */
+  public resetArenaPosition() {
+    const startSlot = this.side === 'left' ? -1.50 : 1.50;
+    this.targetX = startSlot;
+    this.desiredTargetX = startSlot;
+    this.resetRecoil();
   }
 
   public playKnockout() {
@@ -656,21 +915,133 @@ export class Character3DFighter {
   }
 
   public getImpactDelay(tier: 'jab' | 'kick' | 'heavy' | 'weapon'): number {
-    if (this.profile.id === 'void') {
-      return tier === 'jab' ? 0.13 : tier === 'kick' ? 0.25 : tier === 'heavy' ? 0.42 : 0.40;
-    }
-    if (this.profile.id === 'shinobi') {
-      return tier === 'jab' ? 0.13 : tier === 'kick' ? 0.29 : tier === 'heavy' ? 0.41 : 0.37;
-    }
-    if (this.profile.id === 'valkyrie') {
-      return tier === 'jab' ? 0.13 : tier === 'kick' ? 0.28 : tier === 'heavy' ? 0.42 : 0.42;
+    if (this.heroDef) {
+      if (this.profile.id === 'captain_america') {
+        if (tier === 'jab') return 0.18;
+        if (tier === 'kick') return this._currentAttackIsAlt ? 0.33 : 0.24;
+        if (tier === 'heavy') return this._currentAttackIsAlt ? 0.43 : 0.48;
+        return this._currentAttackIsAlt ? 0.48 : 0.43;
+      }
+      if (this.profile.id === 'hulk') {
+        if (tier === 'jab') return this._currentAttackIsAlt ? 0.19 : 0.16;
+        if (tier === 'kick') return this._currentAttackIsAlt ? 0.25 : 0.24;
+        if (tier === 'heavy') return this._currentAttackIsAlt ? 0.41 : 0.44;
+        return this._currentAttackIsAlt ? 0.44 : 0.41;
+      }
+      if (this.profile.id === 'thor') {
+        if (tier === 'jab') return this._currentAttackIsAlt ? 0.24 : 0.18;
+        if (tier === 'kick') return this._currentAttackIsAlt ? 0.38 : 0.32;
+        if (tier === 'heavy') return this._currentAttackIsAlt ? 0.41 : 0.45;
+        return this._currentAttackIsAlt ? 0.45 : 0.41;
+      }
+      if (this.profile.id === 'ironman') {
+        if (tier === 'jab') return this._currentAttackIsAlt ? 0.26 : 0.16;
+        if (tier === 'kick') return this._currentAttackIsAlt ? 0.41 : 0.34;
+        if (tier === 'heavy') return this._currentAttackIsAlt ? 0.38 : 0.40;
+        return this._currentAttackIsAlt ? 0.40 : 0.40;
+      }
+      return tier === 'jab' ? 0.12 : tier === 'kick' ? 0.17 : tier === 'heavy' ? 0.33 : 0.35;
     }
     return tier === 'jab' ? 0.12 : tier === 'kick' ? 0.27 : tier === 'heavy' ? 0.45 : 0.41;
   }
 
+  private applyGlbAnimationState(state: CombatState, p: number, elapsedTotal: number): boolean {
+    if (!this.mixer || !this.hasGlbAnimations) return false;
+
+    const heroClips: Record<string, Record<'jab' | 'kick' | 'heavy' | 'weapon', [string, string]>> = {
+      hulk: {
+        jab: ['Boulder_Cross', 'Rising_Uppercut'],
+        kick: ['Earthquake_Stomp', 'Brute_Shoulder_Tackle'],
+        heavy: ['Double_Fist_Ground_Slam', 'Iconic_Thunderclap'],
+        weapon: ['Iconic_Thunderclap', 'Double_Fist_Ground_Slam'],
+      },
+      thor: {
+        jab: ['Mjolnir_Pommel_Thrust', 'Hammer_Backhand'],
+        kick: ['Mjolnir_Throw', 'Mjolnir_Vortex_Spin'],
+        heavy: ['Lightning_Ground_Breaker', 'Skyward_Thunderstrike'],
+        weapon: ['Skyward_Thunderstrike', 'Lightning_Ground_Breaker'],
+      },
+      ironman: {
+        jab: ['Repulsor_Straight', 'Repulsor_Palm_Beam'],
+        kick: ['Nanotech_Leg_Ram', 'Shoulder_Micro_Missiles'],
+        heavy: ['Unibeam_Overdrive', 'Nanotech_Ram_Punch'],
+        weapon: ['Nanotech_Ram_Punch', 'Unibeam_Overdrive'],
+      },
+      captain_america: {
+        jab: ['Shield_Rim_Jab', 'Cross_Body_Punch'],
+        kick: ['Spartan_Front_Kick', 'Spinning_Heel_Hook'],
+        heavy: ['Shield_Vault_Smash', 'Shield_Ricochet_Throw'],
+        weapon: ['Shield_Ricochet_Throw', 'Shield_Vault_Smash'],
+      },
+    };
+    const clipMap = heroClips[this.profile.id] || heroClips.captain_america;
+
+    let clipName = 'Idle_Stance';
+    let isLoop = false;
+    switch (state) {
+      case 'idle':
+        clipName = 'Idle_Stance';
+        isLoop = true;
+        break;
+      case 'entrance':
+        clipName = this.glbActions.has('Walk_Stride') ? 'Walk_Stride' : 'Idle_Stance';
+        isLoop = true;
+        break;
+      case 'jab':
+      case 'kick':
+      case 'heavy':
+      case 'weapon': {
+        const [clipA, clipB] = clipMap[state];
+        const want = this._currentAttackIsAlt ? clipB : clipA;
+        clipName = this.glbActions.has(want) ? want : (this.glbActions.has(clipA) ? clipA : 'Idle_Stance');
+        break;
+      }
+      case 'hit_light':
+        clipName = this.glbActions.has('Hit_Light') ? 'Hit_Light' : 'Idle_Stance';
+        break;
+      case 'hit_heavy':
+        clipName = this.glbActions.has('Hit_Heavy') ? 'Hit_Heavy' : 'Idle_Stance';
+        break;
+      case 'ko':
+        clipName = this.glbActions.has('Knockout') ? 'Knockout' : 'Idle_Stance';
+        break;
+      case 'victory':
+        clipName = this.glbActions.has('Victory_Stance') ? 'Victory_Stance' : 'Idle_Stance';
+        isLoop = true;
+        break;
+    }
+
+    const targetAction = this.glbActions.get(clipName) || this.glbActions.get('Idle_Stance');
+    if (!targetAction) return false;
+
+    for (const [name, act] of this.glbActions.entries()) {
+      if (name === clipName) {
+        act.enabled = true;
+        act.setEffectiveWeight(1.0);
+        const dur = Math.max(0.01, act.getClip().duration);
+        if (isLoop) {
+          const loopTime = state === 'entrance' ? (this.entranceProgress * 2.4) % dur : elapsedTotal % dur;
+          act.time = loopTime;
+        } else {
+          const clampedP = Math.max(0, Math.min(0.999, p));
+          act.time = clampedP * dur;
+        }
+      } else {
+        act.enabled = false;
+        act.setEffectiveWeight(0);
+      }
+    }
+
+    this.mixer.update(0);
+    return true;
+  }
+
   public update(delta: number, elapsedTotal: number) {
     if (this.stateTimer < this.stateDuration) {
-      this.stateTimer += delta;
+      this.stateTimer = Math.min(this.stateTimer + delta, this.stateDuration);
+      if (this.stateDuration - this.stateTimer < 1e-6) {
+        this.stateTimer = this.stateDuration;
+      }
     }
     if (this.keystrokeTimer > 0) {
       this.keystrokeTimer = Math.max(0, this.keystrokeTimer - delta);
@@ -685,7 +1056,8 @@ export class Character3DFighter {
       }
     }
     if (this.state === 'hit_light' || this.state === 'hit_heavy') {
-      this.glowLight.intensity = Math.max(1.4, this.glowLight.intensity - delta * 15.0);
+      const floorGlow = this.profile.id === 'hulk' ? 0.22 : this.profile.id === 'captain_america' ? 0.35 : 1.4;
+      this.glowLight.intensity = Math.max(floorGlow, this.glowLight.intensity - delta * 15.0);
     }
 
     // ponytail: spring decay for knockback recoil — stagger then recover
@@ -698,6 +1070,25 @@ export class Character3DFighter {
     } else {
       this.recoilOffset = 0;
       this.recoilVelocity = 0;
+    }
+
+    // Smoothly glide targetX toward desiredTargetX for persistent tug-of-war arena displacement
+    if (this.state !== 'entrance' && Math.abs(this.targetX - this.desiredTargetX) > 0.0005) {
+      const pushRate = Math.min(1.0, delta * 9.0);
+      this.targetX = THREE.MathUtils.lerp(this.targetX, this.desiredTargetX, pushRate);
+      if (Math.abs(this.targetX - this.desiredTargetX) <= 0.0005) {
+        this.targetX = this.desiredTargetX;
+      }
+    }
+
+    // Gravity arc for upward launches (e.g., Hulk's Rising Uppercut)
+    if (this.hitLiftOffset > 0.001 || this.hitLiftVelocity > 0.001) {
+      this.hitLiftVelocity -= 14.0 * delta;
+      this.hitLiftOffset += this.hitLiftVelocity * delta;
+      if (this.hitLiftOffset <= 0) {
+        this.hitLiftOffset = 0;
+        this.hitLiftVelocity = 0;
+      }
     }
 
     // Ensure sockets are linked to hand bones if dynamically added or re-bound
@@ -716,6 +1107,168 @@ export class Character3DFighter {
     }
 
     const p = this.stateDuration > 0 ? Math.min(this.stateTimer / this.stateDuration, 1) : 0;
+
+    // Fast path for Blender-authored GLB animation clips (Captain America)
+    if (this.hasGlbAnimations && this.mixer) {
+      this.verticalBob = 0;
+      this.rotationSway = 0;
+      this.pitchTilt = 0;
+      this.lungeOffset = 0;
+
+      // Blender clips already extend ~1.02–1.14m in world space; only lunge enough to touch
+      // the opponent's front chest surface (~0.18m from center) while keeping body clearance.
+      const calcGlbLunge = (glbReach: number, minBodyClearance = 0.85): number => {
+        if (!this.opponent) return 0;
+        const dist = (this.opponent.group.position.x - this.group.position.x) * this.facingSign;
+        return Math.max(0, Math.min(dist - minBodyClearance, dist - 0.18 - glbReach));
+      };
+
+      if (this.state === 'idle') {
+        const twitch = this.keystrokeTimer > 0 ? (this.keystrokeTimer / 0.18) : 0;
+        this.lungeOffset = linearAttackCurve(twitch, 0.5) * 0.12 * this.facingSign;
+        if (this.profile.id === 'hulk') {
+          this.glowLight.intensity = (0.18 + Math.sin(elapsedTotal * 3.0) * 0.04) + (twitch * 0.14);
+        } else if (this.profile.id === 'thor') {
+          this.glowLight.intensity = (0.35 + Math.sin(elapsedTotal * 4.5) * 0.08) + (twitch * 0.45);
+        } else if (this.profile.id === 'captain_america') {
+          this.glowLight.intensity = (0.35 + Math.sin(elapsedTotal * 3.0) * 0.08) + (twitch * 1.0);
+        } else {
+          this.glowLight.intensity = (1.4 + Math.sin(elapsedTotal * 3.0) * 0.3) + (twitch * 1.8);
+        }
+      } else if (this.profile.id === 'thor') {
+        if (this.state === 'jab') {
+          const peak = this._currentAttackIsAlt ? 0.44 : 0.34;
+          const reach = this._currentAttackIsAlt ? 0.88 : 1.12;
+          const minClear = this._currentAttackIsAlt ? 0.74 : 0.94;
+          this.lungeOffset = linearAttackCurve(p, peak) * calcGlbLunge(reach, minClear) * this.facingSign;
+        } else if (this.state === 'kick') {
+          if (this._currentAttackIsAlt) {
+            // Mjolnir Vortex Spin: cyclone hammer strike forward right across opponent's torso
+            this.lungeOffset = linearAttackCurve(p, 0.48) * calcGlbLunge(1.16, 0.96) * this.facingSign;
+          } else {
+            // Mjolnir Throw: Thor braces at throw distance while hurled hammer flies +1.7m into opponent's chest & boomerangs back!
+            this.lungeOffset = linearAttackCurve(p, 0.45) * calcGlbLunge(1.88, 1.72) * this.facingSign;
+          }
+        } else if (this.state === 'heavy' || this.state === 'weapon') {
+          const isSkyward = (this.state === 'heavy' && this._currentAttackIsAlt) || (this.state === 'weapon' && !this._currentAttackIsAlt);
+          if (isSkyward) {
+            // Skyward Thunderstrike: raises hammer skyward from stance range while direct lightning bolt strikes opponent
+            this.lungeOffset = linearAttackCurve(p, 0.48) * calcGlbLunge(2.25, 1.95) * this.facingSign;
+          } else {
+            // Lightning Ground-Breaker: leaping two-handed slam into arena floor right before opponent
+            this.lungeOffset = linearAttackCurve(p, 0.52) * calcGlbLunge(1.48, 1.25) * this.facingSign;
+          }
+        }
+      } else if (this.profile.id === 'hulk') {
+        if (this.state === 'jab') {
+          const peak = this._currentAttackIsAlt ? 0.41 : 0.34;
+          const reach = this._currentAttackIsAlt ? 1.48 : 1.78;
+          const minClear = this._currentAttackIsAlt ? 1.56 : 1.95;
+          this.lungeOffset = linearAttackCurve(p, peak) * calcGlbLunge(reach, minClear) * this.facingSign;
+        } else if (this.state === 'kick') {
+          if (this._currentAttackIsAlt) {
+            // Brute Shoulder Tackle: freight-train charge ramming Hulk's right shoulder & forward forearm shield cleanly into opponent
+            this.lungeOffset = linearAttackCurve(p, 0.42) * calcGlbLunge(1.48, 1.38) * this.facingSign;
+          } else {
+            // Earthquake Stomp: planted stomp that launches the 3D ground fissure forward across the arena floor
+            this.lungeOffset = linearAttackCurve(p, 0.42) * calcGlbLunge(2.35, 2.05) * this.facingSign;
+          }
+        } else if (this.state === 'heavy' || this.state === 'weapon') {
+          const isClap = (this.state === 'heavy' && this._currentAttackIsAlt) || (this.state === 'weapon' && !this._currentAttackIsAlt);
+          if (isClap) {
+            // Iconic Thunderclap: planted wide stance blasting 3D sonic shockwave forward
+            this.lungeOffset = linearAttackCurve(p, 0.48) * calcGlbLunge(2.35, 2.05) * this.facingSign;
+          } else {
+            // Double-Fist Ground Slam: leaping overhead smash crushing the floor right in front of opponent's boots
+            this.lungeOffset = linearAttackCurve(p, 0.52) * calcGlbLunge(1.64, 1.42) * this.facingSign;
+          }
+        }
+      } else if (this.profile.id === 'ironman') {
+        if (this.state === 'jab') {
+          if (this._currentAttackIsAlt) {
+            // Open-Palm Repulsor Light Beam: brace cleanly at range while open palm fires long cyan beam into opponent shield
+            this.lungeOffset = linearAttackCurve(p, 0.54) * calcGlbLunge(2.15, 1.95) * this.facingSign;
+          } else {
+            // Repulsor Straight: crisp boxing lunge with knuckle flash landing on opponent shield/chest
+            this.lungeOffset = linearAttackCurve(p, 0.34) * calcGlbLunge(1.24, 1.12) * this.facingSign;
+          }
+        } else if (this.state === 'kick') {
+          if (this._currentAttackIsAlt) {
+            // Shoulder Micro-Missiles: brace cleanly at range while twin homing rockets arc into opponent's chest
+            this.lungeOffset = linearAttackCurve(p, 0.45) * calcGlbLunge(2.10, 1.90) * this.facingSign;
+          } else {
+            // Nanotech Leg-Ram + Backflip: airborne double-leg clamp slams cleanly into opponent shield face, then backflips home!
+            this.lungeOffset = linearAttackCurve(p, 0.40) * calcGlbLunge(1.74, 1.52) * this.facingSign;
+          }
+        } else if (this.state === 'heavy' || this.state === 'weapon') {
+          const isNanoRam = (this.state === 'heavy' && this._currentAttackIsAlt) || (this.state === 'weapon' && !this._currentAttackIsAlt);
+          if (isNanoRam) {
+            // One-Shot Mark 50 Nanotech Battering-Ram Punch: coils cleanly then snaps flush onto shield/chest face!
+            const dist = this.opponent ? (this.opponent.group.position.x - this.group.position.x) * this.facingSign : 2.0;
+            const targetLunge = this.opponent ? Math.max(-0.44, Math.min(dist - 2.08, dist - 0.36 - 1.78)) : 0.16;
+            this.lungeOffset = linearAttackCurve(p, 0.42) * targetLunge * this.facingSign;
+          } else {
+            // Unibeam Overdrive: brace solidly at long range while chest laser blasts opponent
+            this.lungeOffset = linearAttackCurve(p, 0.44) * calcGlbLunge(2.15, 1.95) * this.facingSign;
+          }
+        }
+      } else if (this.state === 'jab') {
+        const jabReach = this._currentAttackIsAlt ? 1.08 : 1.32;
+        this.lungeOffset = linearAttackCurve(p, 0.38) * calcGlbLunge(jabReach) * this.facingSign;
+      } else if (this.state === 'kick') {
+        const kickPeak = this._currentAttackIsAlt ? 0.50 : 0.44;
+        const kickReach = this._currentAttackIsAlt ? 1.05 : 1.02;
+        this.lungeOffset = linearAttackCurve(p, kickPeak) * calcGlbLunge(kickReach) * this.facingSign;
+      } else if (this.state === 'heavy' || this.state === 'weapon') {
+        const isThrow = (this.state === 'heavy' && this._currentAttackIsAlt) || (this.state === 'weapon' && !this._currentAttackIsAlt);
+        if (isThrow) {
+          // Stay braced at throw distance rather than body-lunging onto opponent while spinning shield flies out
+          this.lungeOffset = linearAttackCurve(p, 0.48) * calcGlbLunge(2.36, 2.15) * this.facingSign;
+        } else {
+          this.lungeOffset = linearAttackCurve(p, 0.56) * calcGlbLunge(1.12) * this.facingSign;
+        }
+      }
+
+      this.applyGlbAnimationState(this.state, p, elapsedTotal);
+
+      if (this.state !== 'idle' && this.state !== 'entrance' && this.state !== 'ko' && this.state !== 'victory' && p >= 1) {
+        this.lungeOffset = 0;
+        this.state = 'idle';
+        this.applyGlbAnimationState('idle', 0, elapsedTotal);
+      }
+
+      if (this.meshObject) {
+        this.meshObject.position.x = this.lungeOffset;
+        this.meshObject.position.y = this.verticalBob + this.hitLiftOffset;
+        this.meshObject.rotation.order = 'YXZ';
+        this.meshObject.rotation.x = this.pitchTilt;
+        this.meshObject.rotation.z = 0;
+        const baseFacing = this.facingSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+        this.meshObject.rotation.y = baseFacing + this.rotationSway;
+      }
+
+      if (this.state !== 'entrance') {
+        this.group.position.x = this.targetX + this.recoilOffset + this.typingAdvance;
+      }
+
+      if (this.weaponMaterials.length > 0) {
+        const koFactor = this.state === 'ko' ? Math.max(0.15, 1.0 - p * 1.5) : 1.0;
+        const isAttacking = this.state === 'jab' || this.state === 'kick' || this.state === 'heavy' || this.state === 'weapon';
+        const hitBoost = this.hitFlashTimer > 0 ? (this.hitFlashTimer / this.hitFlashDuration) * 2.4 : 0;
+        const attackBoost = isAttacking ? 0.5 : 0;
+        const flareMultiplier = (1.0 + attackBoost + hitBoost) * koFactor;
+        for (let i = 0; i < this.weaponMaterials.length; i++) {
+          const base = this.baseWeaponEmissiveIntensities[i] ?? 1.0;
+          this.weaponMaterials[i].emissiveIntensity = base * flareMultiplier;
+        }
+      }
+
+      if (this.heroDef?.updateVFX) {
+        this.heroDef.updateVFX(this, delta);
+      }
+      return;
+    }
+
     this.resetBones();
 
     switch (this.state) {
@@ -745,46 +1298,27 @@ export class Character3DFighter {
         this.pitchTilt = 0.04;
 
         // Legs stride (-x = forward, +x = backward, +shin x = bend knee back, +/-z = distinct lateral stance width)
-        this.setBoneRot('thighR', -stride * 0.60, -0.04, 0.16, 'parent');
-        this.setBoneRot('shinR', Math.max(0, -stride) * 0.85, 0, 0, 'parent');
-        this.setBoneRot('footR', stride * 0.15, 0, -0.05, 'parent');
+        if (this.heroDef) {
+          const heroStride = linearTriangleWave(phase / (Math.PI * 2));
+          this.setHeroBoneRot('thighR', -heroStride * 0.55, 0, -0.04);
+          this.setHeroBoneRot('shinR', Math.max(0, -heroStride) * 0.75, 0, 0);
+          this.setHeroBoneRot('footR', heroStride * 0.12, 0, 0);
 
-        this.setBoneRot('thighL', stride * 0.60, 0.04, -0.16, 'parent');
-        this.setBoneRot('shinL', Math.max(0, stride) * 0.85, 0, 0, 'parent');
-        this.setBoneRot('footL', -stride * 0.15, 0, 0.05, 'parent');
+          this.setHeroBoneRot('thighL', heroStride * 0.55, 0, 0.04);
+          this.setHeroBoneRot('shinL', Math.max(0, heroStride) * 0.75, 0, 0);
+          this.setHeroBoneRot('footL', -heroStride * 0.12, 0, 0);
 
-        // Character-tailored arm carry during arrival
-        if (this.profile.id === 'valkyrie') {
-          // Valkyrie two-handed glaive carry across chest
-          this.setBoneRot('upperArmR', -0.42 + stride * 0.15, -0.05, -0.06, 'local');
-          this.setBoneRot('forearmR', 0.58, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.38 - stride * 0.15, 0.05, 0.06, 'local');
-          this.setBoneRot('forearmL', 0.58, 0, 0, 'local');
-        } else if (this.profile.id === 'shinobi') {
-          // Shinobi dual kunai reverse carry (hands tucked ready)
-          this.setBoneRot('upperArmR', -0.40 + stride * 0.20, 0, -0.20, 'local');
-          this.setBoneRot('forearmR', 0.60, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.40 - stride * 0.20, 0, 0.20, 'local');
-          this.setBoneRot('forearmL', 0.60, 0, 0, 'local');
-        } else if (this.profile.id === 'void') {
-          // Void dual daggers tight assassin stealth glide
-          this.setBoneRot('upperArmR', -0.45 + stride * 0.20, -0.10, -0.15, 'local');
-          this.setBoneRot('forearmR', 0.55, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.45 - stride * 0.20, 0.10, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.55, 0, 0, 'local');
-        } else {
-          // Ronin Iaido Katana carry
-          this.setBoneRot('upperArmR', -0.50 + stride * 0.25, -0.15, -0.15, 'local');
-          this.setBoneRot('forearmR', 0.65 + Math.max(0, -stride) * 0.15, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.50 - stride * 0.25, 0.15, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.65 + Math.max(0, stride) * 0.15, 0, 0, 'local');
+          this.setHeroBoneRot('upperArmR', -0.15 + heroStride * 0.25, 0, -0.06);
+          this.setHeroBoneRot('forearmR', -0.35, 0, 0);
+          this.setHeroBoneRot('upperArmL', -0.15 - heroStride * 0.25, 0, 0.06);
+          this.setHeroBoneRot('forearmL', -0.35, 0, 0);
+
+          this.setHeroBoneRot('spine', 0.05, heroStride * 0.06, 0);
+          this.setHeroBoneRot('chest', 0.04, heroStride * 0.05, 0);
+          this.setHeroBoneRot('head', -0.04, -heroStride * 0.04, 0);
+          break;
         }
 
-        // Torso balance
-        this.setBoneRot('spine', 0.05, stride * 0.06, 0, 'parent');
-        this.setBoneRot('chest', 0.04, stride * 0.05, 0, 'parent');
-        this.setBoneRot('head', -0.04, -stride * 0.04, 0, 'parent');
-        break;
       }
 
       case 'idle': {
@@ -794,1324 +1328,249 @@ export class Character3DFighter {
         this.pitchTilt = 0;
 
         // Character Archetype Specific Combat Guards & Keystroke Reflexes:
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie: Imposing two-handed vanguard ready stance with 3/4 athletic depth
-          this.verticalBob = breath * 0.012 - twitch * 0.015;
-          this.rotationSway = Math.sin(elapsedTotal * 1.0) * 0.01;
-          this.lungeOffset = Math.sin(twitch * Math.PI) * 0.08 * this.facingSign;
+        if (this.heroDef) {
+          // Avengers Heroes dynamic martial guard and linear breathing stance (character-space axes)
+          const heroBreath = linearTriangleWave((elapsedTotal * 2.6) / (Math.PI * 2));
+          const heroSway = linearTriangleWave((elapsedTotal * 1.0) / (Math.PI * 2));
+          const heroTwitchLunge = linearAttackCurve(twitch, 0.5);
+          this.verticalBob = heroBreath * 0.012 - twitch * 0.015;
+          this.rotationSway = heroSway * 0.008;
+          this.lungeOffset = heroTwitchLunge * 0.15 * this.facingSign;
 
-          // 3/4 Torso angle for high 3D perspective and clear muscular silhouette
-          this.setBoneRot('spine', breath * 0.012 + twitch * 0.02, -0.16 * this.facingSign, 0, 'parent');
-          this.setBoneRot('chest', breath * 0.015 + twitch * 0.03, -0.18 * this.facingSign, 0, 'parent');
-          this.setBoneRot('head', -twitch * 0.02, 0.10 * this.facingSign, 0, 'parent');
+          this.setHeroBoneRot('spine', 0.04 + heroBreath * 0.02 + twitch * 0.02, 0.12 * this.facingSign, 0);
+          this.setHeroBoneRot('chest', 0.04 + heroBreath * 0.025 + twitch * 0.03, 0.10 * this.facingSign, 0);
+          this.setHeroBoneRot('head', -0.04 - twitch * 0.02, -0.18 * this.facingSign, 0);
 
-          // Right lead kinetic power fist poised forward in ready vanguard brawler guard
-          this.setBoneRot('upperArmR', -0.55 - breath * 0.02 - twitch * 0.06, -0.10, -0.12, 'local');
-          this.setBoneRot('forearmR', 0.85 - twitch * 0.04, 0, 0, 'local');
-          this.setBoneRot('handR', 0.06 + twitch * 0.04, 0, 0, 'local');
+          // Heroic martial guard: arms raised slightly forward with bent elbows and palms turned inward
+          this.setHeroBoneRot('shoulderR', 0, 0, 0);
+          if (this.profile.id === 'captain_america') {
+            this.setHeroBoneRot('upperArmR', -0.38 - heroBreath * 0.02 - twitch * 0.10, 0.35, -0.08);
+            this.setHeroBoneRot('forearmR', -0.85 - twitch * 0.08, 0.55, 0);
+            this.setHeroBoneRot('handR', 0, 0.35, 0);
 
-          // Left rocket gauntlet raised across chest in protective shield guard
-          this.setBoneRot('upperArmL', -0.45 - twitch * 0.12 + breath * 0.02, 0.12, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.78 - twitch * 0.10, 0, 0, 'local');
-          this.setBoneRot('handL', 0.06, 0, 0, 'local');
+            this.setHeroBoneRot('shoulderL', 0, 0, 0);
+            // Angle Vibranium Shield forward across left flank so star face is visible in guard
+            this.setHeroBoneRot('upperArmL', -0.55 - heroBreath * 0.02 - twitch * 0.10, -0.55, 0.12);
+            this.setHeroBoneRot('forearmL', -0.95 - twitch * 0.08, -0.45, 0);
+            this.setHeroBoneRot('handL', 0, -0.35, 0);
+          } else {
+            this.setHeroBoneRot('upperArmR', -0.32 - heroBreath * 0.02 - twitch * 0.10, 0, -0.08);
+            this.setHeroBoneRot('forearmR', -0.68 - twitch * 0.08, 0, 0);
+            this.setHeroBoneRot('handR', 0, 0, 0);
 
-          // Balanced, athletic mecha vanguard stance (separated legs with natural depth and flexion)
-          this.setBoneRot('thighR', -0.24 - twitch * 0.04, -0.04, 0.14, 'parent');
-          this.setBoneRot('shinR', 0.34 + twitch * 0.04, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.10, 0, 0, 'parent');
-          this.setBoneRot('thighL', 0.20 + twitch * 0.03, 0.04, -0.14, 'parent');
-          this.setBoneRot('shinL', 0.26, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.06, 0, 0, 'parent');
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi: Low agility crouch with reverse-grip kunai & nimble spring-bob
-          this.verticalBob = breath * 0.018 - twitch * 0.035;
-          this.rotationSway = Math.sin(elapsedTotal * 1.8) * 0.015;
-          this.lungeOffset = Math.sin(twitch * Math.PI) * 0.18 * this.facingSign;
+            this.setHeroBoneRot('shoulderL', 0, 0, 0);
+            this.setHeroBoneRot('upperArmL', -0.42 - heroBreath * 0.02 - twitch * 0.10, 0, 0.08);
+            this.setHeroBoneRot('forearmL', -0.78 - twitch * 0.08, 0, 0);
+            this.setHeroBoneRot('handL', 0, 0, 0);
+          }
 
-          this.setBoneRot('spine', breath * 0.02 + twitch * 0.05, 0, 0, 'parent');
-          this.setBoneRot('chest', breath * 0.025 + twitch * 0.06, 0, 0, 'parent');
-          this.setBoneRot('head', -twitch * 0.04, 0, 0, 'parent');
+          // Grounded athletic stance
+          this.setHeroBoneRot('thighR', 0.10, 0, -0.06);
+          this.setHeroBoneRot('shinR', 0.12, 0, 0);
+          this.setHeroBoneRot('footR', -0.06, 0, 0);
+          this.setHeroBoneRot('thighL', -0.14, 0, 0.06);
+          this.setHeroBoneRot('shinL', 0.16, 0, 0);
+          this.setHeroBoneRot('footL', -0.04, 0, 0);
 
-          // Twin kunai twitch and agile arm flick
-          this.setBoneRot('upperArmR', -0.40 - twitch * 0.25, 0, -0.20, 'local');
-          this.setBoneRot('forearmR', 0.55 - twitch * 0.15, 0, 0, 'local');
-          this.setBoneRot('handR', twitch * 0.10, 0, 0, 'local');
-
-          this.setBoneRot('upperArmL', -0.40 - twitch * 0.25, 0, 0.20, 'local');
-          this.setBoneRot('forearmL', 0.55 - twitch * 0.15, 0, 0, 'local');
-          this.setBoneRot('handL', twitch * 0.10, 0, 0, 'local');
-
-          // Low agile ninja foot stance with spring tension
-          this.setBoneRot('thighR', -0.30 - twitch * 0.08, -0.06, 0.18, 'parent');
-          this.setBoneRot('shinR', 0.42 + twitch * 0.06, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.12 - twitch * 0.04, 0, -0.05, 'parent');
-          this.setBoneRot('thighL', 0.26 + twitch * 0.04, 0.06, -0.18, 'parent');
-          this.setBoneRot('shinL', 0.34, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.08, 0, 0.05, 'parent');
-        } else if (this.profile.id === 'void') {
-          // Void Assassin: Dual in-hand stiletto forward ready guard & athletic stance
-          this.verticalBob = breath * 0.018 - twitch * 0.025;
-          this.rotationSway = Math.sin(elapsedTotal * 1.4) * 0.01;
-          this.lungeOffset = Math.sin(twitch * Math.PI) * 0.12 * this.facingSign;
-
-          this.setBoneRot('spine', 0.04 + breath * 0.015, 0, 0, 'parent');
-          this.setBoneRot('chest', 0.06 + breath * 0.020, 0, 0, 'parent');
-          this.setBoneRot('head', -twitch * 0.03, 0, 0, 'parent');
-
-          // Authentic dual stiletto guard:
-          // Right lead arm poised forward ready to strike with built-in stiletto blade
-          this.setBoneRot('upperArmR', -0.52 - twitch * 0.18, -0.10, -0.12, 'local');
-          this.setBoneRot('forearmR', 0.72 - twitch * 0.10, 0, 0, 'local');
-          this.setBoneRot('handR', 0.06 + twitch * 0.08, 0, 0, 'local');
-
-          // Left rear arm poised across torso in parry guard with second stiletto blade
-          this.setBoneRot('upperArmL', -0.42 + twitch * 0.10, 0.12, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.75, 0, 0, 'local');
-          this.setBoneRot('handL', 0.04 + twitch * 0.06, 0, 0, 'local');
-
-          // Grounded assassin martial stance
-          this.setBoneRot('thighR', -0.24 - twitch * 0.05, -0.04, 0.14, 'parent');
-          this.setBoneRot('shinR', 0.34 + twitch * 0.04, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.10 - twitch * 0.03, 0, -0.04, 'parent');
-          this.setBoneRot('thighL', 0.20 + twitch * 0.03, 0.04, -0.14, 'parent');
-          this.setBoneRot('shinL', 0.26, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.06, 0, 0.04, 'parent');
-        } else {
-          // Shadow Ronin: Iaido Katana guard & micro-blade draw twitch
-          this.verticalBob = breath * 0.018 - twitch * 0.025;
-          this.rotationSway = Math.sin(elapsedTotal * 1.0) * 0.01;
-          this.lungeOffset = Math.sin(twitch * Math.PI) * 0.15 * this.facingSign;
-
-          this.setBoneRot('spine', breath * 0.015 + twitch * 0.05, 0, 0, 'parent');
-          this.setBoneRot('chest', breath * 0.02 + twitch * 0.06, 0, 0, 'parent');
-          this.setBoneRot('head', -twitch * 0.03, 0, 0, 'parent');
-
-          // Right arm draws katana 0.05m with twitch
-          this.setBoneRot('upperArmR', -0.50 - breath * 0.03 - twitch * 0.28, -0.10, -0.15, 'local');
-          this.setBoneRot('forearmR', 0.70 - twitch * 0.18, 0, 0, 'local');
-          this.setBoneRot('handR', 0.10 + twitch * 0.15, 0, 0, 'local');
-
-          // Left hand anchored on scabbard
-          this.setBoneRot('upperArmL', -0.45 + breath * 0.02, 0.10, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.65, 0, 0, 'local');
-          this.setBoneRot('handL', 0.10, 0, 0, 'local');
-
-          // Athletic grounded martial stance
-          this.setBoneRot('thighR', -0.26 - twitch * 0.06, -0.05, 0.16, 'parent');
-          this.setBoneRot('shinR', 0.36 + twitch * 0.04, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.10 - twitch * 0.04, 0, -0.05, 'parent');
-          this.setBoneRot('thighL', 0.22 + twitch * 0.03, 0.05, -0.16, 'parent');
-          this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.06, 0, 0.05, 'parent');
+          this.glowLight.intensity = (1.4 + Math.sin(elapsedTotal * 3.0) * 0.3) + (twitch * 1.8);
+          break;
         }
-
         // Signature aura pulse with typing reaction flare
         this.glowLight.intensity = (1.3 + Math.sin(elapsedTotal * 3.0) * 0.25) + (twitch * 1.8);
         break;
       }
 
       case 'jab': {
-        // Character-Specific Martial Jab Reflexes with Combo String Variations:
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie:
-          // Combo 0: Solar Glaive Kinetic Thrust (+1.72m lunge, direct forward thrust of the glaive blade into chest)
-          // Combo 1: Solar Glaive Horizontal Cleave Sweep (+1.70m lunge, clean horizontal crescent sweep across chest)
-          // Combo 2: Rocket Thruster Uppercut (+1.74m lunge, vertical rocket punch into visor Y ≈ 2.15m)
-          const fallbackLunge = this.comboStep === 1 ? 1.70 : this.comboStep === 2 ? 1.74 : 1.72;
-          const targetHeight = this.comboStep === 2 ? 'head' : 'chest';
-          const reach = this.comboStep === 1 ? 0.70 : 0.65;
-          const targetLunge = this.getTargetLunge(reach, targetHeight, fallbackLunge);
-
-          if (p <= 0.35) {
-            const t = p / 0.35;
-            const easeIn = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = easeIn * targetLunge * this.facingSign;
-
-            if (this.comboStep === 1) {
-              // Combo 1: Solar Glaive Horizontal Cleave Sweep
-              this.verticalBob = 0.15 * easeIn;
-              this.pitchTilt = 0.04 * easeIn;
-              this.rotationSway = easeIn * 0.14 * this.facingSign;
-
-              this.setBoneRot('spine', 0.03 * easeIn, easeIn * 0.10 * this.facingSign, 0, 'parent');
-              this.setBoneRot('chest', 0.04 * easeIn, easeIn * 0.12 * this.facingSign, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.32 - easeIn * 0.35, -0.04, -0.10 + easeIn * 0.35, 'local');
-              this.setBoneRot('forearmR', 0.58 - easeIn * 0.25, 0, 0, 'local');
-              this.setBoneRot('handR', -0.12 + easeIn * 0.15, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.30 - easeIn * 0.25, 0.06, 0.08 - easeIn * 0.20, 'local');
-              this.setBoneRot('forearmL', 0.58 - easeIn * 0.20, 0, 0, 'local');
-            } else if (this.comboStep === 2) {
-              // Combo 2: Rocket Thruster Uppercut (vertical lift into visor)
-              this.verticalBob = 0.38 * easeIn;
-              this.pitchTilt = -0.12 * easeIn;
-              this.rotationSway = -easeIn * 0.08 * this.facingSign;
-
-              this.setBoneRot('spine', -0.04 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('chest', -0.06 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('head', 0.08 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmL', -0.30 - easeIn * 1.10, 0.06, 0.12, 'local');
-              this.setBoneRot('forearmL', 0.58 - easeIn * 0.40, 0, 0, 'local');
-              this.setBoneRot('handL', easeIn * 0.25, 0, 0, 'local');
-              this.setBoneRot('upperArmR', -0.32 + easeIn * 0.10, -0.04, -0.06, 'local');
-              this.setBoneRot('forearmR', 0.58, 0, 0, 'local');
-            } else {
-              // Combo 0: Solar Glaive Kinetic Thrust (both arms drive glaive straight into chest)
-              this.verticalBob = 0.12 * easeIn;
-              this.pitchTilt = 0.06 * easeIn;
-              this.rotationSway = easeIn * 0.04 * this.facingSign;
-
-              this.setBoneRot('spine', 0.04 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('chest', 0.05 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('head', 0, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.32 - easeIn * 0.75, -0.04, -0.06, 'local');
-              this.setBoneRot('forearmR', 0.58 - easeIn * 0.35, 0, 0, 'local');
-              this.setBoneRot('handR', -0.12 + easeIn * 0.10, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.30 - easeIn * 0.65, 0.06, 0.08, 'local');
-              this.setBoneRot('forearmL', 0.58 - easeIn * 0.30, 0, 0, 'local');
-              this.setBoneRot('handL', easeIn * 0.10, 0, 0, 'local');
-            }
-
-            // Grounded footwork (symmetrical sagittal drive, zero hip twisting)
-            this.setBoneRot('thighR', -0.10 - easeIn * 0.25, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + easeIn * 0.25, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.06 - easeIn * 0.04, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + easeIn * 0.15, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + easeIn * 0.10, 0, 0, 'parent');
-            this.setBoneRot('footL', -0.06, 0, 0, 'parent');
+        if (this.heroDef) {
+          const targetLunge = this.getTargetLunge(0.65, 'chest', 1.4);
+          this.verticalBob = 0;
+          this.rotationSway = 0;
+          this.pitchTilt = 0;
+          this.lungeOffset = linearAttackCurve(p, 0.35) * targetLunge * this.facingSign * 0.75;
+          if (this.currentAttackIsAlt) {
+            this.heroDef.playJabB(this.bones, p, this.facingSign);
           } else {
-            const t = (p - 0.35) / 0.65;
-            const rev = 1 - t;
-            this.lungeOffset = rev * targetLunge * this.facingSign;
-
-            if (this.comboStep === 1) {
-              this.verticalBob = 0.15 * rev;
-              this.pitchTilt = 0.04 * rev;
-              this.rotationSway = rev * 0.14 * this.facingSign;
-              this.setBoneRot('spine', 0.03 * rev, rev * 0.10 * this.facingSign, 0, 'parent');
-              this.setBoneRot('chest', 0.04 * rev, rev * 0.12 * this.facingSign, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.32 - rev * 0.35, -0.04, -0.10 + rev * 0.35, 'local');
-              this.setBoneRot('forearmR', 0.58 - rev * 0.25, 0, 0, 'local');
-              this.setBoneRot('handR', -0.12 + rev * 0.15, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.30 - rev * 0.25, 0.06, 0.08 - rev * 0.20, 'local');
-              this.setBoneRot('forearmL', 0.58 - rev * 0.20, 0, 0, 'local');
-            } else if (this.comboStep === 2) {
-              this.verticalBob = 0.38 * rev;
-              this.pitchTilt = -0.12 * rev;
-              this.rotationSway = -rev * 0.08 * this.facingSign;
-              this.setBoneRot('spine', -0.04 * rev, 0, 0, 'parent');
-              this.setBoneRot('chest', -0.06 * rev, 0, 0, 'parent');
-              this.setBoneRot('upperArmL', -0.30 - rev * 1.10, 0.06, 0.12, 'local');
-              this.setBoneRot('forearmL', 0.58 - rev * 0.40, 0, 0, 'local');
-              this.setBoneRot('handL', rev * 0.25, 0, 0, 'local');
-              this.setBoneRot('upperArmR', -0.32, -0.04, -0.06, 'local');
-              this.setBoneRot('forearmR', 0.58, 0, 0, 'local');
-            } else {
-              this.verticalBob = 0.12 * rev;
-              this.pitchTilt = 0.06 * rev;
-              this.rotationSway = rev * 0.04 * this.facingSign;
-              this.setBoneRot('spine', 0.04 * rev, 0, 0, 'parent');
-              this.setBoneRot('chest', 0.05 * rev, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.32 - rev * 0.75, -0.04, -0.06, 'local');
-              this.setBoneRot('forearmR', 0.58 - rev * 0.35, 0, 0, 'local');
-              this.setBoneRot('handR', -0.12 + rev * 0.10, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.30 - rev * 0.65, 0.06, 0.08, 'local');
-              this.setBoneRot('forearmL', 0.58 - rev * 0.30, 0, 0, 'local');
-              this.setBoneRot('handL', rev * 0.10, 0, 0, 'local');
-            }
-
-            this.setBoneRot('thighR', -0.10 - rev * 0.25, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + rev * 0.25, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.06, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + rev * 0.15, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14, 0, 0, 'parent');
-            this.setBoneRot('footL', -0.06, 0, 0, 'parent');
+            this.heroDef.playJabA(this.bones, p, this.facingSign);
           }
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi:
-          // Combo 0: Lightning Twin-Kunai Double-Stab (+1.40m lunge)
-          // Combo 1: Twin Kunai Inward Cross-Swipe (+1.35m lunge)
-          // Combo 2: 3-Hit Staccato Flurry (+1.45m lunge)
-          const burstPhase = p < 0.20 ? p / 0.20 : p < 0.45 ? (p - 0.20) / 0.25 : (p - 0.45) / 0.55;
-          if (p < 0.45) {
-            const isRightStab = p < 0.20;
-            const t = burstPhase;
-            const ease = Math.sin(t * Math.PI);
-            this.lungeOffset = (0.90 + (p / 0.45) * 0.50) * this.facingSign;
-            this.verticalBob = -0.08 + ease * 0.03;
-            this.pitchTilt = 0.08;
-
-            this.setBoneRot('spine', 0.05, (isRightStab ? 0.25 : -0.25) * ease, 0, 'parent');
-            this.setBoneRot('chest', 0.06, (isRightStab ? 0.20 : -0.20) * ease, 0, 'parent');
-
-            if (this.comboStep === 1) {
-              // Twin Inward Cross-Swipe
-              this.setBoneRot('upperArmR', -0.40 - ease * 0.45, 0, -0.20 - ease * 0.25, 'local');
-              this.setBoneRot('forearmR', 0.55 - ease * 0.30, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.40 - ease * 0.45, 0, 0.20 + ease * 0.25, 'local');
-              this.setBoneRot('forearmL', 0.55 - ease * 0.30, 0, 0, 'local');
-            } else {
-              // Double / Flurry Stabs
-              this.setBoneRot('upperArmR', isRightStab ? -0.40 - ease * 0.65 : -0.40, 0, -0.20, 'local');
-              this.setBoneRot('forearmR', isRightStab ? 0.55 - ease * 0.55 : 0.65, 0, 0, 'local');
-              this.setBoneRot('upperArmL', !isRightStab ? -0.40 - ease * 0.65 : -0.40, 0, 0.20, 'local');
-              this.setBoneRot('forearmL', !isRightStab ? 0.55 - ease * 0.55 : 0.65, 0, 0, 'local');
-            }
-
-            this.setBoneRot('thighR', -0.30 - ease * 0.35, -0.06, 0.18, 'parent');
-            this.setBoneRot('shinR', 0.42 + ease * 0.35, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.12 - ease * 0.10, 0, -0.05, 'parent');
-            this.setBoneRot('thighL', 0.26 + ease * 0.25, 0.06, -0.18, 'parent');
-            this.setBoneRot('shinL', 0.34, 0, 0, 'parent');
-          } else {
-            const rev = 1 - burstPhase;
-            this.lungeOffset = rev * 1.40 * this.facingSign;
-            this.verticalBob = -0.08 * rev;
-            this.pitchTilt = 0.08 * rev;
-
-            this.setBoneRot('upperArmR', -0.40 - rev * 0.20, 0, -0.20, 'local');
-            this.setBoneRot('forearmR', 0.55, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.40 - rev * 0.20, 0, 0.20, 'local');
-            this.setBoneRot('forearmL', 0.55, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.30 - rev * 0.30, -0.06, 0.18, 'parent');
-            this.setBoneRot('shinR', 0.42 + rev * 0.30, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.26, 0.06, -0.18, 'parent');
-            this.setBoneRot('shinL', 0.34, 0, 0, 'parent');
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
           }
-        } else if (this.profile.id === 'void') {
-          // Void Assassin:
-          // Combo 0: Heart-seeker lunge (lightning-fast twin stiletto shadow thrust targeting the heart)
-          // Combo 1: Low-to-high double throat puncture (rising diagonal assassin twin puncture into throat/chin)
-          // Combo 2: Phantom blink double palm-stiletto strike (instantaneous blink burst double-blade strike)
-          const fallbackLunge = this.comboStep === 1 ? 1.68 : this.comboStep === 2 ? 1.76 : 1.715;
-          const targetLunge = this.getTargetLunge(0.66, 'chest', fallbackLunge);
-
-          if (p < 0.40) {
-            const t = p / 0.40;
-            const easeIn = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = easeIn * targetLunge * this.facingSign;
-            this.verticalBob = 0.21 * easeIn; // Calibrated chest impact height Y ≈ 1.74m
-            this.pitchTilt = 0.04 * easeIn;
-
-            if (this.comboStep === 1) {
-              // Combo 1: Low-to-High Double Throat Puncture
-              // Staggered rising twin stiletto thrust, low crouch scooping upward into throat puncture
-              this.setBoneRot('spine', 0.06 * easeIn, -easeIn * 0.20, 0, 'parent');
-              this.setBoneRot('chest', 0.08 * easeIn, -easeIn * 0.18, 0, 'parent');
-              this.setBoneRot('head', -0.04 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('shoulderL', -0.12 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmL', -0.45 - easeIn * 0.95, 0.10, 0.28 * easeIn, 'local');
-              this.setBoneRot('forearmL', 0.55 - easeIn * 0.45, 0, 0, 'local');
-              this.setBoneRot('handL', 0.35 * easeIn, 0, 0, 'local'); // Angled upward into throat
-              this.setBoneRot('shoulderR', 0.10 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.50 - easeIn * 0.88, -0.08, -0.10, 'local');
-              this.setBoneRot('forearmR', 0.60 - easeIn * 0.50, 0, 0, 'local');
-              this.setBoneRot('handR', 0.20 * easeIn, 0, 0, 'local'); // Twin puncture
-            } else if (this.comboStep === 2) {
-              // Combo 2: Phantom Blink Double Palm-Stiletto Strike
-              // Instantaneous blink advance, driving both palm hilts forward with twin stilettos
-              this.setBoneRot('spine', 0.06 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('chest', 0.08 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.58 - easeIn * 0.95, -0.12, -0.05, 'local');
-              this.setBoneRot('forearmR', 0.65 - easeIn * 0.55, 0, 0, 'local');
-              this.setBoneRot('handR', 0.15 * easeIn, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.58 - easeIn * 0.95, 0.12, 0.05, 'local');
-              this.setBoneRot('forearmL', 0.65 - easeIn * 0.55, 0, 0, 'local');
-              this.setBoneRot('handL', -0.15 * easeIn, 0, 0, 'local');
-            } else {
-              // Combo 0: Heart-Seeker Lunge
-              // Lightning-fast lead stiletto thrust straight into defender's heart/chest
-              this.setBoneRot('spine', 0.05 * easeIn, easeIn * 0.02, 0, 'parent');
-              this.setBoneRot('chest', 0.07 * easeIn, easeIn * 0.02, 0, 'parent');
-              this.setBoneRot('head', 0, -easeIn * 0.04, 0, 'parent');
-              this.setBoneRot('shoulderR', 0.08 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.58 - easeIn * 0.95, 0.04, 0.0, 'local');
-              this.setBoneRot('forearmR', 0.65 - easeIn * 0.60, 0, 0, 'local');
-              this.setBoneRot('handR', 0.05 * easeIn, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45 + easeIn * 0.15, 0.15, 0.25 * easeIn, 'local');
-              this.setBoneRot('forearmL', 0.65 + easeIn * 0.20, 0, 0, 'local');
-            }
-
-            this.setBoneRot('thighR', -0.25 - easeIn * 0.35, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.35 + easeIn * 0.45, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.20 + easeIn * 0.25, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.40) / 0.60;
-            const rev = 1 - t;
-            this.lungeOffset = rev * targetLunge * this.facingSign;
-            this.verticalBob = -0.02 * rev;
-            this.pitchTilt = 0.06 * rev;
-
-            // Fluid dual-stiletto recovery based on active combo step (eliminates arm/wrist popping)
-            if (this.comboStep === 1) {
-              // Smooth recovery from rising double throat puncture
-              this.setBoneRot('upperArmR', -0.75 - rev * 0.63, -0.08, -0.10 * rev, 'local');
-              this.setBoneRot('forearmR', 0.85 - rev * 0.75, 0, 0, 'local');
-              this.setBoneRot('handR', 0.20 * rev, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45 - rev * 0.95, 0.10, 0.28 * rev, 'local');
-              this.setBoneRot('forearmL', 0.85 - rev * 0.75, 0, 0, 'local');
-              this.setBoneRot('handL', 0.35 * rev, 0, 0, 'local');
-            } else if (this.comboStep === 2) {
-              // Smooth recovery from symmetrical phantom blink double palm-stiletto strike
-              this.setBoneRot('upperArmR', -0.75 - rev * 0.78, -0.12, -0.05 * rev, 'local');
-              this.setBoneRot('forearmR', 0.85 - rev * 0.75, 0, 0, 'local');
-              this.setBoneRot('handR', 0.15 * rev, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45 - rev * 1.08, 0.12, 0.05 * rev, 'local');
-              this.setBoneRot('forearmL', 0.85 - rev * 0.75, 0, 0, 'local');
-              this.setBoneRot('handL', -0.15 * rev, 0, 0, 'local');
-            } else {
-              // Smooth recovery from heart-seeker lunge thrust
-              this.setBoneRot('upperArmR', -0.75 - rev * 0.70, -0.20, 0.10, 'local');
-              this.setBoneRot('forearmR', 0.85 - rev * 0.75, 0, 0, 'local');
-              this.setBoneRot('handR', 0.05 * rev, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45, 0.25, 0.22, 'local');
-              this.setBoneRot('forearmL', 0.95, 0, 0, 'local');
-            }
-
-            this.setBoneRot('thighR', -0.25 - rev * 0.35, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.35 + rev * 0.45, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.20, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25, 0, 0, 'parent');
-          }
-        } else {
-          // Shadow Ronin:
-          // Combo 0: Iaido Katana Lunge Thrust (+1.35m direct samurai lunge)
-          // Combo 1: Tsuka-ate Hilt Pommel Strike (+1.25m)
-          // Combo 2: Iaido Azure Chest Cross-Slash (+1.40m)
-          if (p < 0.35) {
-            const t = p / 0.35;
-            const easeIn = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = easeIn * 1.35 * this.facingSign;
-            this.verticalBob = -0.03 * easeIn;
-            this.pitchTilt = 0.05 * easeIn;
-
-            if (this.comboStep === 1) {
-              // Tsuka-ate Hilt Pommel Strike
-              this.setBoneRot('spine', 0.05 * easeIn, -easeIn * 0.30, 0, 'parent');
-              this.setBoneRot('chest', 0.07 * easeIn, -easeIn * 0.25, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.50 - easeIn * 0.35, 0.10, -0.10, 'local');
-              this.setBoneRot('forearmR', 0.70 + easeIn * 0.30, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45, 0.10, 0.15, 'local');
-              this.setBoneRot('forearmL', 0.75, 0, 0, 'local');
-            } else if (this.comboStep === 2) {
-              // Horizontal Chest Cross-Slash
-              this.setBoneRot('spine', 0.04 * easeIn, easeIn * 0.35, 0, 'parent');
-              this.setBoneRot('chest', 0.06 * easeIn, easeIn * 0.30, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.50 + easeIn * 0.30, 0, -0.15 + easeIn * 0.35, 'local');
-              this.setBoneRot('forearmR', 0.70 - easeIn * 0.30, 0, 0, 'local');
-              this.setBoneRot('handR', easeIn * 0.25, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45, 0.10, 0.15, 'local');
-              this.setBoneRot('forearmL', 0.75, 0, 0, 'local');
-            } else {
-              // Precision Iaido Thrust
-              this.setBoneRot('spine', 0.04 * easeIn, easeIn * 0.28, 0, 'parent');
-              this.setBoneRot('chest', 0.06 * easeIn, easeIn * 0.22, 0, 'parent');
-              this.setBoneRot('head', 0, -easeIn * 0.15, 0, 'parent');
-              this.setBoneRot('shoulderR', 0.10 * easeIn, 0, 0, 'parent');
-              this.setBoneRot('upperArmR', -0.50 - easeIn * 0.60, -0.10, -0.15 + easeIn * 0.05, 'local');
-              this.setBoneRot('forearmR', 0.70 - easeIn * 0.65, 0, 0, 'local');
-              this.setBoneRot('handR', easeIn * 0.15, 0, 0, 'local');
-              this.setBoneRot('upperArmL', -0.45, 0.10, 0.15, 'local');
-              this.setBoneRot('forearmL', 0.75, 0, 0, 'local');
-            }
-
-            this.setBoneRot('thighR', -0.26 - easeIn * 0.40, -0.05, 0.16, 'parent');
-            this.setBoneRot('shinR', 0.36 + easeIn * 0.40, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.10 - easeIn * 0.10, 0, -0.05, 'parent');
-            this.setBoneRot('thighL', 0.22 + easeIn * 0.30, 0.05, -0.16, 'parent');
-            this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
-            this.setBoneRot('footL', -0.06 - easeIn * 0.06, 0, 0.05, 'parent');
-          } else {
-            const t = (p - 0.35) / 0.65;
-            const rev = 1 - t;
-            this.lungeOffset = rev * 1.35 * this.facingSign;
-            this.verticalBob = -0.03 * rev;
-            this.pitchTilt = 0.05 * rev;
-
-            this.setBoneRot('spine', 0.04 * rev, rev * 0.28, 0, 'parent');
-            this.setBoneRot('chest', 0.06 * rev, rev * 0.22, 0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.50 - rev * 0.60, -0.10, -0.15 + rev * 0.05, 'local');
-            this.setBoneRot('forearmR', 0.70 - rev * 0.65, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.45, 0.10, 0.15, 'local');
-            this.setBoneRot('forearmL', 0.65, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.26 - rev * 0.40, -0.05, 0.16, 'parent');
-            this.setBoneRot('shinR', 0.36 + rev * 0.40, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.10 - rev * 0.10, 0, -0.05, 'parent');
-            this.setBoneRot('thighL', 0.22, 0.05, -0.16, 'parent');
-            this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
-            this.setBoneRot('footL', -0.06 - rev * 0.06, 0, 0.05, 'parent');
-          }
+          break;
         }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'kick': {
-        // Character-Specific Martial Kick Reflexes:
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie: Aerial Thruster Axe Kick // Meteor Stomp (+0.55m vertical leap into heavy axe stomp)
-          const fallbackLunge = 1.75;
-          const targetLunge = this.getTargetLunge(0.70, 'head', fallbackLunge);
-
-          if (p < 0.32) {
-            // Rocket Thruster Leap & Overhead Axe Chamber
-            const t = p / 0.32;
-            const ease = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = ease * 0.65 * targetLunge * this.facingSign;
-            this.verticalBob = ease * 0.55; // Powerful rocket leap +0.55m!
-            this.pitchTilt = -0.24 * ease;
-
-            // Right leg chambers high overhead (sagittal plane, zero hip twist)
-            this.setBoneRot('thighR', -0.10 - ease * 1.85, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + ease * 0.60, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.15 * ease, 0, 0, 'parent');
-
-            this.setBoneRot('thighL', -0.08 + ease * 0.30, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + ease * 0.25, 0, 0, 'parent');
-
-            // Spine, chest, and head aligned towards opponent
-            this.setBoneRot('spine', 0.04 * ease, -0.10 * ease * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.06 * ease, -0.12 * ease * this.facingSign, 0, 'parent');
-            this.setBoneRot('head', -0.04 * ease, 0.08 * ease * this.facingSign, 0, 'parent');
-
-            // Arms raised with glaive for aerial balance
-            this.setBoneRot('upperArmR', -0.32 - 0.55 * ease, -0.04, -0.15 * ease, 'local');
-            this.setBoneRot('forearmR', 0.58 - ease * 0.20, 0, 0, 'local');
-            this.setBoneRot('handR', -0.10, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.30 - 0.55 * ease, 0.06, 0.15 * ease, 'local');
-            this.setBoneRot('forearmL', 0.58 - ease * 0.20, 0, 0, 'local');
-            this.setBoneRot('handL', 0.06, 0, 0, 'local');
-          } else if (p < 0.64) {
-            // Chopping Axe Kick / Meteor Stomp Impact
-            const t = (p - 0.32) / 0.32;
-            const slam = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (0.65 * targetLunge + 0.35 * targetLunge * slam) * this.facingSign;
-            this.verticalBob = 0.55 * (1 - slam) - 0.04 * slam; // Impact descent
-            this.pitchTilt = -0.24 * (1 - slam) + 0.14 * slam;
-
-            // Axe kick chops down vertically into defender chin/visor/chest
-            this.setBoneRot('thighR', -1.95 + slam * 1.45, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.76 - slam * 0.65, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.15 + slam * 0.15, 0, 0, 'parent');
-
-            this.setBoneRot('thighL', 0.22 - slam * 0.25, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.39 - slam * 0.22, 0, 0, 'parent');
-
-            this.setBoneRot('spine', 0.08 * slam, -0.10 * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.10 * slam, -0.12 * this.facingSign, 0, 'parent');
-            this.setBoneRot('head', 0.04 * slam, 0.08 * this.facingSign, 0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.87 + slam * 0.35, -0.04, -0.15 + slam * 0.10, 'local');
-            this.setBoneRot('forearmR', 0.38 + slam * 0.20, 0, 0, 'local');
-            this.setBoneRot('handR', -0.10, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.85 + slam * 0.35, 0.06, 0.15 - slam * 0.10, 'local');
-            this.setBoneRot('forearmL', 0.38 + slam * 0.20, 0, 0, 'local');
-            this.setBoneRot('handL', 0.06, 0, 0, 'local');
+        if (this.heroDef) {
+          const targetLunge = this.getTargetLunge(0.70, 'chest', 1.5);
+          this.verticalBob = 0;
+          this.rotationSway = 0;
+          this.pitchTilt = 0;
+          this.lungeOffset = linearAttackCurve(p, 0.40) * targetLunge * this.facingSign * 0.8;
+          if (this.currentAttackIsAlt) {
+            this.heroDef.playKickB(this.bones, p, this.facingSign);
           } else {
-            // Recovery & Ground Shock Absorption smoothly back to idle
-            const t = (p - 0.64) / 0.36;
-            const rev = 1 - t;
-            this.lungeOffset = rev * targetLunge * this.facingSign;
-            this.verticalBob = rev * -0.04;
-            this.pitchTilt = rev * 0.14;
-
-            this.setBoneRot('thighR', -0.10 - rev * 0.40, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + rev * 0.10, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.06, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + rev * 0.05, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14, 0, 0, 'parent');
-            this.setBoneRot('footL', -0.06, 0, 0, 'parent');
-
-            this.setBoneRot('spine', 0.08 * rev, -0.10 * rev * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.10 * rev, -0.12 * rev * this.facingSign, 0, 'parent');
-            this.setBoneRot('head', 0.04 * rev, 0.08 * rev * this.facingSign, 0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.32 - rev * 0.20, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.58, 0, 0, 'local');
-            this.setBoneRot('handR', 0.06, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.30 - rev * 0.20, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.58, 0, 0, 'local');
-            this.setBoneRot('handL', 0.06, 0, 0, 'local');
+            this.heroDef.playKickA(this.bones, p, this.facingSign);
           }
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi: Tornado Hurricane Spin Kick (360° airborne double-whip)
-          if (p < 0.30) {
-            const t = p / 0.30;
-            this.lungeOffset = t * 0.80 * this.facingSign;
-            this.verticalBob = t * 0.40; // Airborne leap
-            this.rotationSway = t * Math.PI * 0.85;
-
-            this.setBoneRot('thighR', -0.30 - t * 1.10, -0.06, 0.25, 'parent');
-            this.setBoneRot('shinR', 0.42 + t * 0.90, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.26 + t * 0.30, 0.06, -0.20, 'parent');
-            this.setBoneRot('shinL', 0.34 + t * 0.30, 0, 0, 'parent');
-          } else if (p < 0.70) {
-            const t = (p - 0.30) / 0.40;
-            const spin = Math.sin(t * Math.PI);
-            this.lungeOffset = (0.80 + spin * 0.60) * this.facingSign;
-            this.verticalBob = 0.40 * (1 - t * 0.4);
-            this.rotationSway = Math.PI * 0.85 + t * Math.PI * 1.15;
-
-            // Shin whips out horizontally in spin
-            this.setBoneRot('thighR', -1.40 - spin * 0.20, 0, 0.30, 'parent');
-            this.setBoneRot('shinR', 1.32 - 1.20 * Math.sin(t * Math.PI * 0.5), 0, 0, 'parent');
-            this.setBoneRot('footR', -0.35, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.70) / 0.30;
-            const rev = 1 - t;
-            this.lungeOffset = rev * 0.80 * this.facingSign;
-            this.verticalBob = rev * 0.18;
-            this.rotationSway = rev * 0.30;
-
-            this.setBoneRot('thighR', -0.30, -0.06, 0.18, 'parent');
-            this.setBoneRot('shinR', 0.42, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.26, 0.06, -0.18, 'parent');
-            this.setBoneRot('shinL', 0.34, 0, 0, 'parent');
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
           }
-        } else if (this.profile.id === 'void') {
-          // Void Assassin: Acrobatic Shadow Corkscrew Inverted Heel Whip
-          // Springs airborne with acrobatic backflip inversion and corkscrew rotation,
-          // driving the right heel down in an inverted heel axe whip into defender head/visor (Y ≈ 2.15m)
-          const fallbackLunge = 1.74;
-          const targetLunge = this.getTargetLunge(0.74, 'head', fallbackLunge);
-
-          if (p < 0.28) {
-            // Chamber phase: springs into airborne backflip inversion and corkscrew pre-twist
-            const t = p / 0.28;
-            const easeIn = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = easeIn * 0.60 * targetLunge * this.facingSign;
-            this.verticalBob = easeIn * 0.52; // High acrobatic spring leap +0.52m
-            this.pitchTilt = -0.70 * easeIn; // Arches back into inverted flip (~40 degrees)
-            this.rotationSway = 0.35 * easeIn * this.facingSign; // Corkscrew pre-twist
-
-            this.setBoneRot('thighR', -0.25 - easeIn * 1.55, -0.04, 0.25 * easeIn, 'parent');
-            this.setBoneRot('shinR', 0.35 + easeIn * 0.95, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.20 * easeIn, 0, 0, 'parent');
-
-            this.setBoneRot('thighL', 0.20 + easeIn * 0.25, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25 + easeIn * 0.35, 0, 0, 'parent');
-            this.setBoneRot('spine', -0.18 * easeIn, 0, 0, 'parent');
-            this.setBoneRot('chest', -0.15 * easeIn, 0, 0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.70 - easeIn * 0.30, -0.15, -0.20 * easeIn, 'local');
-            this.setBoneRot('forearmR', 0.80, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.50 - easeIn * 0.30, 0.20, 0.20 * easeIn, 'local');
-            this.setBoneRot('forearmL', 0.90, 0, 0, 'local');
-          } else if (p < 0.66) {
-            // Peak Whip Extension: Fully inverted in mid-air (pitchTilt -0.85 rad), corkscrewing through the axis,
-            // snapping the right heel downward directly into opponent's visor/chin (Y ≈ 2.15m)
-            const t = (p - 0.28) / 0.38;
-            const strike = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (0.60 + 0.40 * strike) * targetLunge * this.facingSign;
-            this.verticalBob = 0.52 * (1 - strike * 0.12); // Aerial apex +0.46m to +0.52m
-            this.pitchTilt = -0.70 - 0.15 * strike; // Inverted acrobatic body tilt (-0.85 rad)
-            this.rotationSway = (0.35 - 0.55 * strike) * this.facingSign; // Dynamic corkscrew whip
-
-            // Thigh raised high (-2.25 rad) + snap whip shin puts FootR at Y ≈ 2.15m (chin/visor)!
-            this.setBoneRot('thighR', -2.25 - strike * 0.05, -0.25, 0.0, 'parent');
-            this.setBoneRot('shinR', 0.05, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.10, 0, 0, 'parent');
-            this.setBoneRot('spine', -0.20, 0.0, 0.0, 'parent');
-            this.setBoneRot('chest', -0.16, 0.0, 0.0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.85, -0.15, 0.10, 'local');
-            this.setBoneRot('forearmR', 0.85, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.65, 0.20, 0.25, 'local');
-            this.setBoneRot('forearmL', 0.90, 0, 0, 'local');
-          } else {
-            // Recovery phase: smoothly uncurls from corkscrew backflip and lands on deck
-            const t = (p - 0.66) / 0.34;
-            const rev = 1 - t;
-            this.lungeOffset = targetLunge * rev * this.facingSign;
-            this.verticalBob = 0.46 * rev;
-            this.pitchTilt = -0.85 * rev;
-            this.rotationSway = -0.20 * rev * this.facingSign;
-
-            this.setBoneRot('thighR', -0.25 - rev * 0.80, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.35 + rev * 0.25, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.20, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25, 0, 0, 'parent');
-            this.setBoneRot('spine', -0.20 * rev, 0.14 * rev, 0, 'parent');
-            this.setBoneRot('chest', -0.16 * rev, 0, 0, 'parent');
-
-            this.setBoneRot('upperArmR', -0.75, -0.20, 0.10, 'local');
-            this.setBoneRot('forearmR', 0.85, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.45, 0.25, 0.22, 'local');
-            this.setBoneRot('forearmL', 0.95, 0, 0, 'local');
-          }
-        } else {
-          // Shadow Ronin: Grounded Low Samurai Crescent Leg-Cut (deep stance, low destabilizing sweep)
-          if (p < 0.26) {
-            const t = p / 0.26;
-            this.lungeOffset = Math.sin(t * Math.PI * 0.5) * 0.75 * this.facingSign;
-            this.verticalBob = -0.08 * t; // Low samurai drop
-
-            this.setBoneRot('thighR', -0.26 - t * 0.65, 0, 0.22 * t, 'parent');
-            this.setBoneRot('shinR', 0.36 + t * 0.35, 0, 0, 'parent');
-            this.setBoneRot('footR', -0.20 * t, 0, 0, 'parent');
-
-            this.setBoneRot('thighL', 0.22 + 0.15 * t, 0.05, -0.16, 'parent');
-            this.setBoneRot('shinL', 0.28 + 0.15 * t, 0, 0, 'parent');
-
-            // Katana held high in alert defense
-            this.setBoneRot('upperArmR', -0.70, -0.10, -0.25, 'local');
-            this.setBoneRot('forearmR', 0.85, 0, 0, 'local');
-          } else if (p < 0.60) {
-            const t = (p - 0.26) / 0.34;
-            const strikeExt = Math.sin(t * Math.PI);
-            this.lungeOffset = (0.75 + strikeExt * 0.65) * this.facingSign;
-            this.verticalBob = -0.08;
-
-            // Low sweep cutting horizontally across ground
-            this.setBoneRot('thighR', -0.91 - strikeExt * 0.15, 0, 0.35, 'parent');
-            this.setBoneRot('shinR', 0.71 - 0.55 * Math.sin(t * Math.PI * 0.5), 0, 0, 'parent');
-            this.setBoneRot('footR', -0.25, 0, 0, 'parent');
-
-            this.setBoneRot('thighL', 0.37, 0.05, -0.16, 'parent');
-            this.setBoneRot('shinL', 0.43, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.60) / 0.40;
-            const rev = 1 - t;
-            this.lungeOffset = rev * 0.85 * this.facingSign;
-            this.verticalBob = rev * -0.06;
-
-            this.setBoneRot('thighR', -0.26 - rev * 0.45, -0.05, 0.16, 'parent');
-            this.setBoneRot('shinR', 0.36 + rev * 0.25, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.22, 0.05, -0.16, 'parent');
-            this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
-          }
+          break;
         }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'heavy': {
-        // Character-Specific Martial Heavy Strikes:
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie: Solar Glaive Overhead Breaker Slam (+1.82m vault leap and crushing impact)
-          const fallbackLunge = 1.82;
-          const targetLunge = this.getTargetLunge(0.75, 'chest', fallbackLunge);
-
-          if (p < 0.35) {
-            // Vault leap and overhead glaive raise
-            const t = p / 0.35;
-            const ease = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = ease * 0.65 * targetLunge * this.facingSign;
-            this.verticalBob = ease * 0.52; // High airborne vault +0.52m
-            this.pitchTilt = -0.22 * ease;
-
-            // Glaive raised high overhead in dominant vanguard stance
-            this.setBoneRot('upperArmR', -0.32 - 1.15 * ease, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.58 - 0.20 * ease, 0, 0, 'local');
-            this.setBoneRot('handR', -0.12 + 0.08 * ease, 0, 0, 'local');
-
-            this.setBoneRot('upperArmL', -0.30 - 1.15 * ease, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.58 - 0.20 * ease, 0, 0, 'local');
-            this.setBoneRot('handL', 0.08 + 0.08 * ease, 0, 0, 'local');
-
-            this.setBoneRot('spine', -0.12 * ease, 0, 0, 'parent');
-            this.setBoneRot('chest', -0.10 * ease, 0, 0, 'parent');
-
-            this.setBoneRot('thighR', -0.10 - 0.30 * ease, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + 0.35 * ease, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + 0.25 * ease, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + 0.30 * ease, 0, 0, 'parent');
-          } else if (p < 0.68) {
-            // Crushing vertical breaker slam impact
-            const t = (p - 0.35) / 0.33;
-            const slam = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (0.65 * targetLunge + 0.35 * targetLunge * slam) * this.facingSign;
-            this.verticalBob = 0.52 * (1 - slam) - 0.04 * slam; // Crash into deck!
-            this.pitchTilt = -0.22 * (1 - slam) + 0.18 * slam;
-
-            // Glaive chops down cleanly into defender chest & deck
-            this.setBoneRot('upperArmR', -1.47 + 1.05 * slam, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.38 - 0.18 * slam, 0, 0, 'local');
-            this.setBoneRot('handR', -0.04 + 0.18 * slam, 0, 0, 'local'); // natural snap, zero distortion
-
-            this.setBoneRot('upperArmL', -1.45 + 1.05 * slam, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.38 - 0.18 * slam, 0, 0, 'local');
-            this.setBoneRot('handL', 0.16 + 0.08 * slam, 0, 0, 'local');
-
-            this.setBoneRot('spine', -0.12 * (1 - slam) + 0.22 * slam, 0, 0, 'parent');
-            this.setBoneRot('chest', -0.10 * (1 - slam) + 0.20 * slam, 0, 0, 'parent');
-
-            this.setBoneRot('thighR', -0.40 + 0.25 * slam, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.51 - 0.25 * slam, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.17 - 0.20 * slam, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.44 - 0.25 * slam, 0, 0, 'parent');
+        if (this.heroDef) {
+          const targetLunge = this.getTargetLunge(0.75, 'chest', 1.6);
+          this.verticalBob = 0;
+          this.rotationSway = 0;
+          this.pitchTilt = 0;
+          this.lungeOffset = linearAttackCurve(p, 0.40) * targetLunge * this.facingSign * 0.85;
+          if (this.currentAttackIsAlt) {
+            this.heroDef.playHeavyB(this.bones, p, this.facingSign);
           } else {
-            // Deceleration and reset
-            const t = (p - 0.68) / 0.32;
-            const rev = 1 - t;
-            this.lungeOffset = targetLunge * rev * this.facingSign;
-            this.verticalBob = rev * -0.04;
-            this.pitchTilt = rev * 0.18;
-
-            this.setBoneRot('upperArmR', -0.32 - 0.10 * rev, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.58 - 0.38 * rev, 0, 0, 'local');
-            this.setBoneRot('handR', -0.12 + 0.26 * rev, 0, 0, 'local');
-
-            this.setBoneRot('upperArmL', -0.30 - 0.10 * rev, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.58 - 0.38 * rev, 0, 0, 'local');
-            this.setBoneRot('handL', 0.08 + 0.16 * rev, 0, 0, 'local');
-
-            this.setBoneRot('spine', 0.22 * rev, 0, 0, 'parent');
-            this.setBoneRot('chest', 0.20 * rev, 0, 0, 'parent');
-
-            this.setBoneRot('thighR', -0.10 - 0.05 * rev, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + 0.10 * rev, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + 0.05 * rev, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + 0.05 * rev, 0, 0, 'parent');
+            this.heroDef.playHeavyA(this.bones, p, this.facingSign);
           }
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi: Shadow Somersault X-Cross Kunai Gouge (+1.70m somersault dive)
-          if (p < 0.35) {
-            const t = p / 0.35;
-            this.lungeOffset = t * 0.50 * this.facingSign;
-            this.verticalBob = t * 0.45; // Somersault leap
-            this.pitchTilt = -t * 0.65;
-
-            // Cross kunai overhead in X-formation
-            this.setBoneRot('upperArmR', -0.40 - 1.05 * t, 0, 0.15 * t, 'local');
-            this.setBoneRot('forearmR', 0.55 - 0.35 * t, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.40 - 1.05 * t, 0, -0.15 * t, 'local');
-            this.setBoneRot('forearmL', 0.55 - 0.35 * t, 0, 0, 'local');
-          } else if (p < 0.65) {
-            const t = (p - 0.35) / 0.30;
-            const slam = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (0.50 + 1.20 * slam) * this.facingSign;
-            this.verticalBob = 0.45 * (1 - slam) - 0.10 * slam;
-            this.pitchTilt = -0.65 + slam * 0.95;
-
-            // X-cross kunai plunge downward
-            this.setBoneRot('upperArmR', -1.45 + 1.15 * slam, 0, 0.15, 'local');
-            this.setBoneRot('forearmR', 0.20, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -1.45 + 1.15 * slam, 0, -0.15, 'local');
-            this.setBoneRot('forearmL', 0.20, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.30 + 0.35 * slam, -0.06, 0.18, 'parent');
-            this.setBoneRot('shinR', 0.42 + 0.20 * slam, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.65) / 0.35;
-            const rev = 1 - t;
-            this.lungeOffset = 1.70 * rev * this.facingSign;
-            this.verticalBob = rev * -0.06;
-            this.pitchTilt = rev * 0.15;
-
-            this.setBoneRot('upperArmR', -0.40, 0, -0.20, 'local');
-            this.setBoneRot('forearmR', 0.55, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.40, 0, 0.20, 'local');
-            this.setBoneRot('forearmL', 0.55, 0, 0, 'local');
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
           }
-        } else if (this.profile.id === 'void') {
-          // Void Assassin: Abyssal Rift Plunge (Y +0.55m airborne leap into downward dive plunge)
-          const fallbackLunge = 1.78;
-          const targetLunge = this.getTargetLunge(0.54, 'chest', fallbackLunge);
-
-          if (p < 0.34) {
-            const t = p / 0.34;
-            const ease = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = ease * 0.50 * targetLunge * this.facingSign;
-            this.verticalBob = ease * 0.55; // Airborne leap Y +0.55m
-            this.pitchTilt = -0.18 * ease;
-            this.rotationSway = ease * 0.12 * this.facingSign;
-
-            // Overhead reverse-grip dagger chamber
-            this.setBoneRot('upperArmR', -0.75 - 0.90 * ease, -0.15, -0.20 * ease, 'local');
-            this.setBoneRot('forearmR', 0.85 - 0.65 * ease, 0, 0, 'local');
-            this.setBoneRot('handR', 0.20 + 0.25 * ease, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.45 - 1.15 * ease, 0.15, 0.20 * ease, 'local');
-            this.setBoneRot('forearmL', 0.95 - 0.65 * ease, 0, 0, 'local');
-            this.setBoneRot('handL', -0.15 - 0.25 * ease, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.25 - 0.30 * ease, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.35 + 0.45 * ease, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.20 + 0.20 * ease, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25 + 0.40 * ease, 0, 0, 'parent');
-          } else if (p < 0.68) {
-            const t = (p - 0.34) / 0.34;
-            const dive = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (0.50 * (1 - dive) + 1.0 * dive) * targetLunge * this.facingSign;
-            this.verticalBob = 0.55 * (1 - dive) + 0.08 * dive; // Landed body base plunge with dual daggers directly into chest
-            this.pitchTilt = -0.18 * (1 - dive) + 0.28 * dive; // Forward dive plunge angle
-            this.rotationSway = 0.06 * (1 - dive) * this.facingSign;
-
-            // Downward dive plunge slamming dual daggers directly into opponent chest
-            this.setBoneRot('upperArmR', -1.65, -0.04, 0.0, 'local');
-            this.setBoneRot('forearmR', 0.08, 0, 0, 'local');
-            this.setBoneRot('handR', 0.15 * dive, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -1.65, 0.04, 0.0, 'local');
-            this.setBoneRot('forearmL', 0.08, 0, 0, 'local');
-            this.setBoneRot('handL', -0.15 * dive, 0, 0, 'local');
-
-            this.setBoneRot('spine', 0.05 + 0.05 * dive, 0, 0, 'parent');
-            this.setBoneRot('chest', 0.07 + 0.05 * dive, 0, 0, 'parent');
-
-            this.setBoneRot('thighR', -0.55 + 0.30 * dive, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.80 - 0.45 * dive, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.40 - 0.20 * dive, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.65 - 0.40 * dive, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.68) / 0.32;
-            const rev = 1 - t;
-            this.lungeOffset = targetLunge * rev * this.facingSign;
-            this.verticalBob = -0.04 * rev;
-            this.pitchTilt = 0.28 * rev;
-
-            this.setBoneRot('upperArmR', -0.75, -0.20, 0.10, 'local');
-            this.setBoneRot('forearmR', 0.85, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.45, 0.25, 0.22, 'local');
-            this.setBoneRot('forearmL', 0.95, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.25, -0.04, 0.14, 'parent');
-            this.setBoneRot('shinR', 0.35, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.20, 0.04, -0.14, 'parent');
-            this.setBoneRot('shinL', 0.25, 0, 0, 'parent');
-          }
-        } else {
-          // Shadow Ronin: Tenchi Overhead Katana Cleave (+1.75m two-handed vertical slice)
-          if (p < 0.30) {
-            const t = p / 0.30;
-            this.lungeOffset = -0.25 * t * this.facingSign;
-            this.verticalBob = 0.32 * t;
-            this.pitchTilt = -0.14 * t;
-
-            this.setBoneRot('upperArmR', -0.50 - 1.15 * t, -0.10, -0.15 - 0.05 * t, 'local');
-            this.setBoneRot('forearmR', 0.70 - 0.45 * t, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.45 - 1.20 * t, 0.10, 0.15 + 0.05 * t, 'local');
-            this.setBoneRot('forearmL', 0.65 - 0.40 * t, 0, 0, 'local');
-
-            this.setBoneRot('spine', -0.28 * t, 0, 0, 'parent');
-            this.setBoneRot('chest', -0.22 * t, 0, 0, 'parent');
-          } else if (p < 0.65) {
-            const t = (p - 0.30) / 0.35;
-            const slamFactor = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (-0.25 + 2.00 * slamFactor) * this.facingSign;
-            this.verticalBob = (0.32 * (1 - t)) - (0.08 * Math.sin(t * Math.PI));
-            this.pitchTilt = 0.20 * slamFactor;
-
-            this.setBoneRot('upperArmR', -1.65 + 1.25 * slamFactor, -0.10, 0, 'local');
-            this.setBoneRot('forearmR', 0.25 - 0.15 * slamFactor, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -1.65 + 1.25 * slamFactor, 0.10, 0, 'local');
-            this.setBoneRot('forearmL', 0.25 - 0.15 * slamFactor, 0, 0, 'local');
-
-            this.setBoneRot('spine', -0.28 + 0.58 * slamFactor, 0, 0, 'parent');
-            this.setBoneRot('chest', -0.22 + 0.48 * slamFactor, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.65) / 0.35;
-            const rev = 1 - t;
-            this.lungeOffset = 1.75 * rev * this.facingSign;
-            this.verticalBob = rev * -0.05;
-            this.pitchTilt = rev * 0.10;
-
-            this.setBoneRot('upperArmR', -0.35 * rev - 0.50 * (1 - rev), -0.10, -0.15, 'local');
-            this.setBoneRot('forearmR', 0.20 * rev + 0.70 * (1 - rev), 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.35 * rev - 0.45 * (1 - rev), 0.10, 0.15, 'local');
-            this.setBoneRot('forearmL', 0.20 * rev + 0.65 * (1 - rev), 0, 0, 'local');
-          }
+          break;
         }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'weapon': {
-        // Character-Specific Signature Weapon Attacks:
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie: Solar Vanguard Supercharged Glaive Impalement & Lift (+1.88m lunge, impalement & aerial solar lift)
-          const fallbackLunge = 1.88;
-          const targetLunge = this.getTargetLunge(0.80, 'chest', fallbackLunge);
-
-          if (p < 0.30) {
-            // Windup: Vanguard spear coil & thruster ignition
-            const t = p / 0.30;
-            const ease = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = -0.20 * ease * this.facingSign;
-            this.verticalBob = -0.06 * ease;
-            this.pitchTilt = -0.08 * ease;
-            this.rotationSway = -0.12 * ease * this.facingSign;
-
-            this.setBoneRot('spine', -0.04 * ease, -0.10 * ease * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', -0.06 * ease, -0.10 * ease * this.facingSign, 0, 'parent');
-            this.setBoneRot('upperArmR', -0.32 - 0.45 * ease, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.58 + 0.15 * ease, 0, 0, 'local');
-            this.setBoneRot('handR', -0.12, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.30 - 0.35 * ease, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.58 + 0.15 * ease, 0, 0, 'local');
-            this.setBoneRot('handL', 0.08, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.10 - 0.15 * ease, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + 0.20 * ease, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + 0.10 * ease, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + 0.10 * ease, 0, 0, 'parent');
-          } else if (p < 0.68) {
-            // Impact: Deep impalement thrust & solar lift (reaches peak at p=0.60 / 0.42s)
-            const t = Math.min(1.0, Math.max(0.0, (p - 0.30) / 0.30));
-            const impale = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (-0.20 * (1 - impale) + targetLunge * impale) * this.facingSign;
-            this.verticalBob = -0.06 * (1 - impale) + 0.32 * impale; // Impale and lift!
-            this.pitchTilt = -0.08 * (1 - impale) - 0.10 * impale;
-            this.rotationSway = (-0.12 * (1 - impale) + 0.08 * impale) * this.facingSign;
-
-            // Glaive blade impales defender chest and drives upward into lift
-            this.setBoneRot('spine', 0.05 * impale, 0.08 * impale * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.06 * impale, 0.08 * impale * this.facingSign, 0, 'parent');
-            this.setBoneRot('upperArmR', -0.77 - 0.45 * impale, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.73 - 0.45 * impale, 0, 0, 'local');
-            this.setBoneRot('handR', -0.12 + 0.15 * impale, 0, 0, 'local'); // Clean aligned grip!
-            this.setBoneRot('upperArmL', -0.65 - 0.45 * impale, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.73 - 0.45 * impale, 0, 0, 'local');
-            this.setBoneRot('handL', 0.08 + 0.12 * impale, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.25 - 0.15 * impale, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.36 + 0.15 * impale, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.02 + 0.15 * impale, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.24, 0, 0, 'parent');
+        if (this.heroDef) {
+          const targetLunge = this.getTargetLunge(0.80, 'chest', 1.7);
+          this.verticalBob = 0;
+          this.rotationSway = 0;
+          this.pitchTilt = 0;
+          this.lungeOffset = linearAttackCurve(p, 0.40) * targetLunge * this.facingSign * 0.9;
+          if (this.currentAttackIsAlt) {
+            this.heroDef.playHeavyB(this.bones, p, this.facingSign);
           } else {
-            // Recovery: Solar burst finish and return to guard
-            const t = (p - 0.68) / 0.32;
-            const rev = 1 - t;
-            this.lungeOffset = targetLunge * rev * this.facingSign;
-            this.verticalBob = 0.32 * rev;
-            this.pitchTilt = -0.10 * rev;
-            this.rotationSway = 0.08 * rev * this.facingSign;
-
-            this.setBoneRot('spine', 0.05 * rev, 0.08 * rev * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.06 * rev, 0.08 * rev * this.facingSign, 0, 'parent');
-            this.setBoneRot('upperArmR', -0.32 - 0.90 * rev, -0.04, -0.06, 'local');
-            this.setBoneRot('forearmR', 0.58 - 0.30 * rev, 0, 0, 'local');
-            this.setBoneRot('handR', -0.12 + 0.15 * rev, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.30 - 0.80 * rev, 0.06, 0.08, 'local');
-            this.setBoneRot('forearmL', 0.58 - 0.30 * rev, 0, 0, 'local');
-            this.setBoneRot('handL', 0.08 + 0.12 * rev, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.10 - 0.30 * rev, 0, 0.04, 'parent');
-            this.setBoneRot('shinR', 0.16 + 0.35 * rev, 0, 0, 'parent');
-            this.setBoneRot('thighL', -0.08 + 0.25 * rev, 0, -0.04, 'parent');
-            this.setBoneRot('shinL', 0.14 + 0.10 * rev, 0, 0, 'parent');
+            this.heroDef.playHeavyA(this.bones, p, this.facingSign);
           }
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi: Storm Surge Twin Kunai Shockwave (low slide + electrified twin swing)
-          if (p < 0.35) {
-            const t = p / 0.35;
-            const ease = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = ease * 1.95 * this.facingSign;
-            this.verticalBob = -0.14 * ease; // Low slide
-
-            // Arms cross in front preparing discharge
-            this.setBoneRot('upperArmR', -0.40 - 0.40 * ease, 0, 0.25 * ease, 'local');
-            this.setBoneRot('forearmR', 0.55 + 0.30 * ease, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.40 - 0.40 * ease, 0, -0.25 * ease, 'local');
-            this.setBoneRot('forearmL', 0.55 + 0.30 * ease, 0, 0, 'local');
-          } else if (p < 0.65) {
-            const t = (p - 0.35) / 0.30;
-            const burst = Math.sin(t * Math.PI);
-            this.lungeOffset = (1.95 - t * 0.15) * this.facingSign;
-            this.verticalBob = -0.14 * (1 - t);
-
-            // Outward twin lightning sweep!
-            this.setBoneRot('upperArmR', -0.80 + 0.30 * burst, 0, -0.65 * burst, 'local');
-            this.setBoneRot('forearmR', 0.85 - 0.55 * burst, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.80 + 0.30 * burst, 0, 0.65 * burst, 'local');
-            this.setBoneRot('forearmL', 0.85 - 0.55 * burst, 0, 0, 'local');
-          } else {
-            const t = (p - 0.65) / 0.35;
-            const rev = 1 - t;
-            this.lungeOffset = 1.80 * rev * this.facingSign;
-            this.setBoneRot('upperArmR', -0.40, 0, -0.20, 'local');
-            this.setBoneRot('forearmR', 0.55, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.40, 0, 0.20, 'local');
-            this.setBoneRot('forearmL', 0.55, 0, 0, 'local');
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
           }
-        } else if (this.profile.id === 'void') {
-          // Void Assassin: Dimensional Execution: Blink Guillotine (+1.82m lunge, twin scissor X-cross slice)
-          const fallbackLunge = 1.82;
-          const targetLunge = this.getTargetLunge(0.55, 'chest', fallbackLunge);
-
-          if (p < 0.30) {
-            const t = p / 0.30;
-            const dash = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = dash * (targetLunge * 0.687) * this.facingSign;
-            this.verticalBob = -0.06 * dash;
-            this.pitchTilt = 0.12 * dash;
-            this.rotationSway = -0.15 * dash * this.facingSign;
-
-            // Daggers chambered wide to the flanks
-            this.setBoneRot('upperArmR', -0.50 - 0.35 * dash, -0.25 * dash, -0.40 * dash, 'local');
-            this.setBoneRot('forearmR', 0.60 + 0.25 * dash, 0, 0, 'local');
-            this.setBoneRot('handR', 0.20 * dash, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.35 - 0.45 * dash, 0.25 * dash, 0.40 * dash, 'local');
-            this.setBoneRot('forearmL', 0.80 + 0.15 * dash, 0, 0, 'local');
-            this.setBoneRot('handL', -0.20 * dash, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.16 - 0.35 * dash, -0.04, 0.12, 'parent');
-            this.setBoneRot('shinR', 0.22 + 0.40 * dash, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.10 + 0.25 * dash, 0.04, -0.12, 'parent');
-            this.setBoneRot('shinL', 0.18, 0, 0, 'parent');
-          } else if (p < 0.68) {
-            const t = (p - 0.30) / 0.38;
-            const scissor = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = (targetLunge * 0.687 + (targetLunge * 0.313) * scissor) * this.facingSign;
-            this.verticalBob = -0.06 * (1 - scissor) + 0.17 * scissor; // Calibrated chest/throat height Y ≈ 1.74m
-            this.pitchTilt = 0.08 * (1 - scissor);
-            this.rotationSway = (-0.15 * (1 - scissor)) * this.facingSign; // Clean impact plane
-
-            // Lethal twin scissor X-cross throat / chest slice reaching defender
-            this.setBoneRot('upperArmR', -1.50 - 0.05 * scissor, -0.12 * scissor, 0.22 * scissor, 'local');
-            this.setBoneRot('forearmR', 0.10, 0, 0, 'local');
-            this.setBoneRot('handR', 0.20 * scissor, 0, 0.10 * scissor, 'local');
-            this.setBoneRot('upperArmL', -1.50 - 0.05 * scissor, 0.12 * scissor, -0.22 * scissor, 'local');
-            this.setBoneRot('forearmL', 0.10, 0, 0, 'local');
-            this.setBoneRot('handL', -0.20 * scissor, 0, -0.10 * scissor, 'local');
-
-            this.setBoneRot('spine', 0.06 * scissor, 0, 0, 'parent');
-            this.setBoneRot('chest', 0.08 * scissor, 0, 0, 'parent');
-
-            this.setBoneRot('thighR', -0.16 - 0.50 * scissor, -0.04, 0.12, 'parent');
-            this.setBoneRot('shinR', 0.22 + 0.55 * scissor, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.10 + 0.40 * scissor, 0.04, -0.12, 'parent');
-            this.setBoneRot('shinL', 0.18, 0, 0, 'parent');
-          } else {
-            const t = (p - 0.68) / 0.32;
-            const rev = 1 - t;
-            this.lungeOffset = targetLunge * rev * this.facingSign;
-            this.verticalBob = -0.02 * rev;
-            this.pitchTilt = 0.14 * rev;
-            this.rotationSway = 0.10 * rev * this.facingSign;
-
-            this.setBoneRot('upperArmR', -0.50 - 0.90 * rev, -0.10, -0.15 + 0.35 * rev, 'local');
-            this.setBoneRot('forearmR', 0.60 - 0.45 * rev, 0, 0, 'local');
-            this.setBoneRot('handR', 0.15 * rev, 0, 0, 'local');
-            this.setBoneRot('upperArmL', -0.35 - 1.05 * rev, 0.10, 0.18 - 0.35 * rev, 'local');
-            this.setBoneRot('forearmL', 0.80 - 0.65 * rev, 0, 0, 'local');
-            this.setBoneRot('handL', -0.15 * rev, 0, 0, 'local');
-
-            this.setBoneRot('thighR', -0.16 - 0.20 * rev, -0.04, 0.12, 'parent');
-            this.setBoneRot('shinR', 0.22 + 0.20 * rev, 0, 0, 'parent');
-            this.setBoneRot('thighL', 0.10, 0.04, -0.12, 'parent');
-            this.setBoneRot('shinL', 0.18, 0, 0, 'parent');
-          }
-        } else {
-          // Shadow Ronin: Iaido Battojutsu // Full Sheath Draw & Cross Slash (+2.10m blur dash & cross slice)
-          if (p < 0.28) {
-            const t = p / 0.28;
-            const surge = Math.sin(t * Math.PI * 0.5);
-            this.lungeOffset = surge * 2.10 * this.facingSign;
-            this.verticalBob = -0.12 * surge;
-            this.pitchTilt = 0.14 * surge;
-
-            this.setBoneRot('spine', 0.06 * surge, surge * 0.40 * this.facingSign, 0, 'parent');
-            this.setBoneRot('chest', 0.08 * surge, surge * 0.35 * this.facingSign, 0, 'parent');
-
-            // Blinding Katana cross-slash extension
-            this.setBoneRot('shoulderR', 0.15 * surge, 0, 0, 'parent');
-            this.setBoneRot('upperArmR', -0.65 + surge * 0.55, 0, -0.15 + surge * 0.15, 'local');
-            this.setBoneRot('forearmR', 0.70 - surge * 0.60, 0, 0, 'local');
-            this.setBoneRot('handR', surge * 0.25, 0, 0, 'local');
-
-            this.setBoneRot('upperArmL', -0.45 - surge * 0.25, 0, 0.25, 'local');
-            this.setBoneRot('forearmL', 0.70, 0, 0, 'local');
-          } else if (p < 0.65) {
-            const t = (p - 0.28) / 0.37;
-            this.lungeOffset = (2.10 - t * 0.20) * this.facingSign;
-            this.verticalBob = -0.12 * (1 - t);
-            this.pitchTilt = 0.10 * (1 - t);
-
-            this.setBoneRot('upperArmR', -0.10 + t * 0.10, 0, 0, 'local');
-            this.setBoneRot('forearmR', 0.10 + t * 0.25, 0, 0, 'local');
-          } else {
-            const t = (p - 0.65) / 0.35;
-            const rev = 1 - t;
-            this.lungeOffset = 1.90 * rev * this.facingSign;
-            this.verticalBob = 0;
-            this.pitchTilt = 0;
-
-            this.setBoneRot('upperArmR', -0.10 * rev - 0.50 * (1 - rev), 0, -0.15, 'local');
-            this.setBoneRot('forearmR', 0.35 * rev + 0.70 * (1 - rev), 0, 0, 'local');
-          }
+          break;
         }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'hit_light': {
-        // Character-Tailored Flinch Reflexes:
-        const t = Math.sin(p * Math.PI);
-        const recoilMag = this.profile.id === 'valkyrie' ? 0.22 : this.profile.id === 'shinobi' ? 0.42 : this.profile.id === 'void' ? 0.38 : 0.32;
-        this.lungeOffset = -recoilMag * t * this.facingSign;
-        this.pitchTilt = -0.10 * t;
-
-        this.setBoneRot('head', -0.10 * t, 0, 0, 'parent');
-        this.setBoneRot('neck', -0.06 * t, 0, 0, 'parent');
-        this.setBoneRot('chest', -0.08 * t, 0, 0, 'parent');
-        this.setBoneRot('spine', -0.06 * t, 0, 0, 'parent');
-
-        if (this.profile.id === 'valkyrie') {
-          // Heavy armor braces & thrusters reverse-vent
-          this.setBoneRot('upperArmR', -0.55 + 0.20 * t, -0.15, -0.15, 'local');
-          this.setBoneRot('upperArmL', -0.45 + 0.20 * t, 0.20, 0.20, 'local');
-        } else if (this.profile.id === 'shinobi') {
-          // Agile ninja tuck
-          this.setBoneRot('upperArmR', -0.40 + 0.30 * t, 0, -0.20, 'local');
-          this.setBoneRot('upperArmL', -0.40 + 0.30 * t, 0, 0.20, 'local');
-        } else if (this.profile.id === 'void') {
-          // Dimensional phase flicker
-          this.setBoneRot('upperArmR', -0.45 + 0.25 * t, -0.10, -0.15, 'local');
-          this.setBoneRot('upperArmL', -0.45 + 0.25 * t, 0.10, 0.15, 'local');
-        } else {
-          // Iaido blade parry recoil
-          this.setBoneRot('upperArmR', -0.50 + 0.25 * t, -0.10, -0.15, 'local');
-          this.setBoneRot('upperArmL', -0.45 + 0.25 * t, 0.10, 0.15, 'local');
+        if (this.heroDef) {
+          const ht = linearAttackCurve(p, 0.5);
+          this.lungeOffset = -0.28 * ht * this.facingSign;
+          this.pitchTilt = -0.08 * ht;
+          this.verticalBob = 0;
+          this.rotationSway = 0;
+          this.setHeroBoneRot('head', -0.14 * ht, 0, 0);
+          this.setHeroBoneRot('neck', -0.08 * ht, 0, 0);
+          this.setHeroBoneRot('chest', -0.12 * ht, 0, 0);
+          this.setHeroBoneRot('spine', -0.08 * ht, 0, 0);
+          this.setHeroBoneRot('upperArmR', -0.35 - 0.25 * ht, 0, -0.12 - 0.10 * ht);
+          this.setHeroBoneRot('forearmR', -0.75 - 0.25 * ht, 0, 0);
+          this.setHeroBoneRot('upperArmL', -0.45 - 0.25 * ht, 0, 0.12 + 0.10 * ht);
+          this.setHeroBoneRot('forearmL', -0.85 - 0.25 * ht, 0, 0);
+          this.setHeroBoneRot('thighR', 0.10 * ht, 0, -0.05);
+          this.setHeroBoneRot('shinR', 0.14 * ht, 0, 0);
+          this.setHeroBoneRot('thighL', -0.10 * ht, 0, 0.05);
+          this.setHeroBoneRot('shinL', 0.12 * ht, 0, 0);
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
+          }
+          break;
         }
-
-        if (this.profile.id === 'valkyrie') {
-          this.setBoneRot('thighR', -0.10 + 0.12 * t, 0, 0.04, 'parent');
-          this.setBoneRot('shinR', 0.16 + 0.08 * t, 0, 0, 'parent');
-          this.setBoneRot('thighL', -0.08, 0, -0.04, 'parent');
-          this.setBoneRot('shinL', 0.14, 0, 0, 'parent');
-        } else {
-          this.setBoneRot('thighR', -0.26 + 0.18 * t, -0.05, 0.16, 'parent');
-          this.setBoneRot('shinR', 0.36, 0, 0, 'parent');
-          this.setBoneRot('thighL', 0.22, 0.05, -0.16, 'parent');
-          this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
-        }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'hit_heavy': {
-        // Character-Tailored Heavy Stagger Reflexes:
-        const t = Math.sin(p * Math.PI * 0.85);
-        const staggerMag = this.profile.id === 'valkyrie' ? 0.70 : this.profile.id === 'shinobi' ? 1.10 : this.profile.id === 'void' ? 0.90 : 0.85;
-        this.lungeOffset = -staggerMag * t * this.facingSign;
-        this.pitchTilt = -0.12 * t;
-        this.verticalBob = -0.04 * t;
-
-        this.setBoneRot('head', -0.16 * t, 0.10 * t * this.facingSign, 0, 'parent');
-        this.setBoneRot('neck', -0.08 * t, 0.06 * t * this.facingSign, 0, 'parent');
-        this.setBoneRot('chest', -0.12 * t, 0, 0, 'parent');
-        this.setBoneRot('spine', -0.10 * t, 0, 0, 'parent');
-
-        this.setBoneRot('upperArmR', -0.50 + 0.50 * t, 0, -0.30 * t, 'local');
-        this.setBoneRot('upperArmL', -0.45 + 0.50 * t, 0, 0.30 * t, 'local');
-
-        if (this.profile.id === 'valkyrie') {
-          this.setBoneRot('thighR', -0.10 + 0.20 * t, 0, 0.04, 'parent');
-          this.setBoneRot('shinR', 0.16 + 0.14 * t, 0, 0, 'parent');
-          this.setBoneRot('thighL', -0.08 - 0.08 * t, 0, -0.04, 'parent');
-          this.setBoneRot('shinL', 0.14, 0, 0, 'parent');
-        } else {
-          this.setBoneRot('thighR', -0.26 + 0.30 * t, -0.05, 0.16, 'parent');
-          this.setBoneRot('shinR', 0.36 + 0.20 * t, 0, 0, 'parent');
-          this.setBoneRot('thighL', 0.22 - 0.12 * t, 0.05, -0.16, 'parent');
-          this.setBoneRot('shinL', 0.28, 0, 0, 'parent');
+        if (this.heroDef) {
+          const ht = linearAttackCurve(p, 0.45);
+          this.lungeOffset = -0.75 * ht * this.facingSign;
+          this.pitchTilt = -0.14 * ht;
+          this.verticalBob = -0.04 * ht;
+          this.rotationSway = 0;
+          this.setHeroBoneRot('head', -0.22 * ht, 0.10 * ht * this.facingSign, 0);
+          this.setHeroBoneRot('neck', -0.10 * ht, 0.06 * ht * this.facingSign, 0);
+          this.setHeroBoneRot('chest', -0.18 * ht, 0, 0);
+          this.setHeroBoneRot('spine', -0.14 * ht, 0, 0);
+          this.setHeroBoneRot('upperArmR', -0.30 - 0.35 * ht, 0, -0.18 - 0.18 * ht);
+          this.setHeroBoneRot('forearmR', -0.65 - 0.30 * ht, 0, 0);
+          this.setHeroBoneRot('upperArmL', -0.35 - 0.35 * ht, 0, 0.18 + 0.18 * ht);
+          this.setHeroBoneRot('forearmL', -0.70 - 0.30 * ht, 0, 0);
+          this.setHeroBoneRot('thighR', 0.16 * ht, 0, -0.06);
+          this.setHeroBoneRot('shinR', 0.22 * ht, 0, 0);
+          this.setHeroBoneRot('thighL', -0.14 * ht, 0, 0.06);
+          this.setHeroBoneRot('shinL', 0.18 * ht, 0, 0);
+          if (p >= 1) {
+            this.lungeOffset = 0;
+            this.state = 'idle';
+          }
+          break;
         }
-
-        if (p >= 1) this.state = 'idle';
         break;
       }
 
       case 'ko': {
-        // Universal Cinematic Defeat Sequence (All Characters):
-        // Phase 1 (p < 0.14): Airborne Knock-Up Arc — explosive vertical launch upward (+0.85m lift) & reeling backward
-        // Phase 2 (0.14 <= p < 0.42): Slow Gravity Tumble & Fall — gravitational tumble, falling back down towards arena deck
-        // Phase 3 (p >= 0.42): Slam Flat & Motionless Corpse Collapse — slams deck, lies completely flat & dead
-
-        if (p < 0.14) {
-          // Phase 1: Airborne Knock-Up Arc
-          const t1 = p / 0.14;
-          const launchEase = Math.sin(t1 * Math.PI * 0.5);
-          this.verticalBob = launchEase * 0.85; // Ascends up to +0.85m into the air
-          this.lungeOffset = -0.40 * launchEase * this.facingSign; // Reeling backward into air
-          this.pitchTilt = -0.52 * t1; // Torso arches backward ~30 deg in shock
-          this.rotationSway = 0.05 * Math.sin(t1 * Math.PI) * this.facingSign;
-
-          // Upper body flung backward & outward in mid-air blast
-          this.setBoneRot('spine', -0.22 * t1, 0, 0, 'parent');
-          this.setBoneRot('chest', -0.18 * t1, 0, 0, 'parent');
-          this.setBoneRot('neck', -0.20 * t1, 0, 0, 'parent');
-          this.setBoneRot('head', -0.30 * t1, 0, 0, 'parent');
-
-          // Arms thrown back / flailing in mid-air shock
-          this.setBoneRot('upperArmR', -0.65 * t1, 0, -0.45 * t1, 'local');
-          this.setBoneRot('forearmR', 0.40 * t1, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.65 * t1, 0, 0.45 * t1, 'local');
-          this.setBoneRot('forearmL', 0.40 * t1, 0, 0, 'local');
-
-          // Legs trail beneath the airborne body
-          this.setBoneRot('thighR', -0.25 * t1, -0.04, 0.12, 'parent');
-          this.setBoneRot('shinR', 0.45 * t1, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.20 * t1, 0, 0, 'parent');
-          this.setBoneRot('thighL', -0.25 * t1, 0.04, -0.12, 'parent');
-          this.setBoneRot('shinL', 0.45 * t1, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.20 * t1, 0, 0, 'parent');
-        } else if (p < 0.42) {
-          // Phase 2: Slow Gravity Tumble & Fall Back Down
-          const t2 = (p - 0.14) / 0.28;
-          // Gravitational acceleration curve (slow at apex, accelerates to ground impact)
-          const fallGravity = t2 * t2;
-          this.verticalBob = 0.85 * (1 - fallGravity) + (-0.95) * fallGravity;
-          this.lungeOffset = (-0.40 - 0.15 * t2) * this.facingSign;
-          // Full tumble into horizontal back landing (-Math.PI / 2.1 rad)
-          this.pitchTilt = -0.52 * (1 - t2) + (-Math.PI / 2.1) * t2;
-          this.rotationSway = 0.05 * (1 - t2) * this.facingSign;
-
-          // Body surrenders to gravity, losing all tension
-          this.setBoneRot('spine', -0.22 * (1 - t2) + 0.05 * t2, 0, 0, 'parent');
-          this.setBoneRot('chest', -0.18 * (1 - t2) + 0.02 * t2, 0, 0, 'parent');
-          this.setBoneRot('neck', -0.20 * (1 - t2) + 0.08 * t2, 0, 0, 'parent');
-          this.setBoneRot('head', -0.30 * (1 - t2) + 0.18 * t2, 0, 0, 'parent');
-
-          // Arms falling limp towards deck surface
-          this.setBoneRot('upperArmR', -0.65 * (1 - t2) + 0.25 * t2, 0, -0.45 * (1 - t2) - 0.55 * t2, 'local');
-          this.setBoneRot('forearmR', 0.40 * (1 - t2) + 0.15 * t2, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.65 * (1 - t2) + 0.25 * t2, 0, 0.45 * (1 - t2) + 0.55 * t2, 'local');
-          this.setBoneRot('forearmL', 0.40 * (1 - t2) + 0.15 * t2, 0, 0, 'local');
-
-          // Legs falling limp & extending towards floor
-          this.setBoneRot('thighR', -0.25 * (1 - t2) + 0.05 * t2, -0.04 * (1 - t2) - 0.06 * t2, 0.12 * (1 - t2) + 0.08 * t2, 'parent');
-          this.setBoneRot('shinR', 0.45 * (1 - t2) + 0.02 * t2, 0, 0, 'parent');
-          this.setBoneRot('footR', -0.20 * (1 - t2) + 0.20 * t2, 0, 0, 'parent');
-          this.setBoneRot('thighL', -0.25 * (1 - t2) + 0.05 * t2, 0.04 * (1 - t2) + 0.06 * t2, -0.12 * (1 - t2) - 0.08 * t2, 'parent');
-          this.setBoneRot('shinL', 0.45 * (1 - t2) + 0.02 * t2, 0, 0, 'parent');
-          this.setBoneRot('footL', -0.20 * (1 - t2) + 0.20 * t2, 0, 0, 'parent');
-        } else {
-          // Phase 3: Slam Flat Onto Deck & Lie Motionless Dead
-          const bounce = p < 0.46 ? Math.sin((p - 0.42) / 0.04 * Math.PI) * 0.02 : 0;
-          this.verticalBob = -0.95 + bounce; // Collapsed flat on arena floor
-          this.lungeOffset = -0.55 * this.facingSign; // Resting flat on arena deck in frame
-          this.pitchTilt = -Math.PI / 2.1; // Flat on back (-85.7 degrees, resting flat on deck)
-          this.rotationSway = 0;
-
-          // Motionless corpse posture: chest, head, spine, arms, and legs lying completely flat
-          this.setBoneRot('spine', 0.05, 0, 0, 'parent');
-          this.setBoneRot('chest', 0.02, 0, 0, 'parent');
-          this.setBoneRot('neck', 0.08, 0, 0, 'parent');
-          this.setBoneRot('head', 0.18, 0.12 * this.facingSign, 0, 'parent'); // Head slumped limp on deck
-
-          // Arms sprawled flat to the sides on the floor
-          this.setBoneRot('upperArmR', 0.25, 0, -0.55, 'local');
-          this.setBoneRot('forearmR', 0.15, 0, 0, 'local');
-          this.setBoneRot('handR', 0.10, 0, 0, 'local');
-          this.setBoneRot('upperArmL', 0.25, 0, 0.55, 'local');
-          this.setBoneRot('forearmL', 0.15, 0, 0, 'local');
-          this.setBoneRot('handL', 0.10, 0, 0, 'local');
-
-          // Legs extended flat along the ground, relaxed
-          this.setBoneRot('thighR', 0.05, -0.06, 0.12, 'parent');
-          this.setBoneRot('shinR', 0.02, 0, 0, 'parent');
-          this.setBoneRot('footR', 0.20, 0, -0.15, 'parent');
-          this.setBoneRot('thighL', 0.05, 0.06, -0.12, 'parent');
-          this.setBoneRot('shinL', 0.02, 0, 0, 'parent');
-          this.setBoneRot('footL', 0.20, 0, 0.15, 'parent');
+        if (this.heroDef) {
+          // Avengers KO: Linear knock-up arc -> fall onto back ON TOP of floor (verticalBob = +0.14, never underground)
+          if (p < 0.14) {
+            const t1 = p / 0.14;
+            this.verticalBob = t1 * 0.65;
+            this.lungeOffset = -0.35 * t1 * this.facingSign;
+            this.pitchTilt = -0.45 * t1;
+            this.rotationSway = 0;
+            this.setHeroBoneRot('spine', -0.20 * t1, 0, 0);
+            this.setHeroBoneRot('chest', -0.16 * t1, 0, 0);
+            this.setHeroBoneRot('head', -0.25 * t1, 0, 0);
+            this.setHeroBoneRot('upperArmR', -0.55 * t1, 0, -0.45 * t1);
+            this.setHeroBoneRot('forearmR', -0.35 * t1, 0, 0);
+            this.setHeroBoneRot('upperArmL', -0.55 * t1, 0, 0.45 * t1);
+            this.setHeroBoneRot('forearmL', -0.35 * t1, 0, 0);
+            this.setHeroBoneRot('thighR', -0.22 * t1, 0, -0.08);
+            this.setHeroBoneRot('shinR', 0.40 * t1, 0, 0);
+            this.setHeroBoneRot('thighL', -0.22 * t1, 0, 0.08);
+            this.setHeroBoneRot('shinL', 0.40 * t1, 0, 0);
+          } else if (p < 0.42) {
+            const t2 = (p - 0.14) / 0.28;
+            this.verticalBob = 0.65 * (1 - t2) + 0.14 * t2;
+            this.lungeOffset = (-0.35 - 0.15 * t2) * this.facingSign;
+            this.pitchTilt = -0.45 * (1 - t2) + (-Math.PI / 2.05) * t2;
+            this.rotationSway = 0;
+            this.setHeroBoneRot('spine', -0.20 * (1 - t2), 0, 0);
+            this.setHeroBoneRot('chest', -0.16 * (1 - t2), 0, 0);
+            this.setHeroBoneRot('head', -0.25 * (1 - t2) + 0.12 * t2, 0, 0);
+            this.setHeroBoneRot('upperArmR', -0.55 * (1 - t2) + 0.15 * t2, 0, -0.45 * (1 - t2) - 0.55 * t2);
+            this.setHeroBoneRot('forearmR', -0.35 * (1 - t2) - 0.15 * t2, 0, 0);
+            this.setHeroBoneRot('upperArmL', -0.55 * (1 - t2) + 0.15 * t2, 0, 0.45 * (1 - t2) + 0.55 * t2);
+            this.setHeroBoneRot('forearmL', -0.35 * (1 - t2) - 0.15 * t2, 0, 0);
+            this.setHeroBoneRot('thighR', -0.22 * (1 - t2), 0, -0.10);
+            this.setHeroBoneRot('shinR', 0.40 * (1 - t2), 0, 0);
+            this.setHeroBoneRot('thighL', -0.22 * (1 - t2), 0, 0.10);
+            this.setHeroBoneRot('shinL', 0.40 * (1 - t2), 0, 0);
+          } else {
+            this.verticalBob = 0.14;
+            this.lungeOffset = -0.50 * this.facingSign;
+            this.pitchTilt = -Math.PI / 2.05;
+            this.rotationSway = 0;
+            this.setHeroBoneRot('head', 0.12, 0.10 * this.facingSign, 0);
+            this.setHeroBoneRot('upperArmR', 0.15, 0, -0.55);
+            this.setHeroBoneRot('forearmR', -0.15, 0, 0);
+            this.setHeroBoneRot('upperArmL', 0.15, 0, 0.55);
+            this.setHeroBoneRot('forearmL', -0.15, 0, 0);
+            this.setHeroBoneRot('thighR', 0, 0, -0.10);
+            this.setHeroBoneRot('thighL', 0, 0, 0.10);
+          }
+          break;
         }
         break;
       }
@@ -2121,59 +1580,26 @@ export class Character3DFighter {
         this.lungeOffset = 0.20 * this.facingSign;
         this.pitchTilt = 0;
 
-        if (this.profile.id === 'valkyrie') {
-          // Cyber Valkyrie: Exo-Brawler power fist clash & triumphant kinetic roar
-          this.verticalBob = 0.02 + Math.sin(elapsedTotal * 2.0) * 0.015;
-          this.setBoneRot('upperArmR', -0.55, -0.20, -0.25, 'local');
-          this.setBoneRot('forearmR', 1.25, 0, 0, 'local');
-          this.setBoneRot('handR', 0.10, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.55, 0.20, 0.25, 'local');
-          this.setBoneRot('forearmL', 1.25, 0, 0, 'local');
-          this.setBoneRot('handL', 0.10, 0, 0, 'local');
-          this.setBoneRot('chest', -0.10, 0, 0, 'parent');
-          this.setBoneRot('head', -0.06, 0, 0, 'parent');
-          this.setBoneRot('thighR', -0.10, 0, 0.04, 'parent');
-          this.setBoneRot('shinR', 0.16, 0, 0, 'parent');
-          this.setBoneRot('thighL', -0.08, 0, -0.04, 'parent');
-          this.setBoneRot('shinL', 0.14, 0, 0, 'parent');
-        } else if (this.profile.id === 'shinobi') {
-          // Volt Shinobi: Twin kunai twirl into ninja chakra hand-seal pose
-          this.verticalBob = 0.03 + Math.sin(elapsedTotal * 3.0) * 0.02;
-          this.setBoneRot('upperArmR', -0.45, 0, 0.25, 'local');
-          this.setBoneRot('forearmR', 1.10, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.45, 0, -0.25, 'local');
-          this.setBoneRot('forearmL', 1.10, 0, 0, 'local');
-          this.setBoneRot('chest', -0.08, 0, 0, 'parent');
-          this.setBoneRot('head', -0.10, 0, 0, 'parent');
-          this.setBoneRot('thighR', -0.30, -0.06, 0.18, 'parent');
-          this.setBoneRot('thighL', 0.26, 0.06, -0.18, 'parent');
-        } else if (this.profile.id === 'void') {
-          // Void Assassin: Hovering stiletto levitation & void bloom
-          this.verticalBob = 0.15 + Math.sin(elapsedTotal * 2.2) * 0.03; // Floating above deck!
-          this.rotationSway = Math.sin(elapsedTotal * 1.5) * 0.03;
-          this.setBoneRot('upperArmR', -0.60, 0, -0.50, 'local');
-          this.setBoneRot('forearmR', 0.40, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.60, 0, 0.50, 'local');
-          this.setBoneRot('forearmL', 0.40, 0, 0, 'local');
-          this.setBoneRot('chest', -0.12, 0, 0, 'parent');
-          this.setBoneRot('head', -0.08, 0, 0, 'parent');
-          this.setBoneRot('thighR', 0.15, 0, 0.10, 'parent');
-          this.setBoneRot('thighL', 0.15, 0, -0.10, 'parent');
-        } else {
-          // Shadow Ronin: Iaido Katana flourish & formal samurai martial bow
-          const bowCycle = Math.sin(Math.min(elapsedTotal * 1.5, Math.PI));
-          this.verticalBob = 0.02 - bowCycle * 0.03;
-          this.setBoneRot('upperArmR', -0.45, 0, -0.15, 'local');
-          this.setBoneRot('forearmR', 0.65, 0, 0, 'local');
-          this.setBoneRot('upperArmL', -0.45, 0.10, 0.15, 'local');
-          this.setBoneRot('forearmL', 0.65, 0, 0, 'local');
-          this.setBoneRot('spine', bowCycle * 0.20, 0, 0, 'parent');
-          this.setBoneRot('chest', bowCycle * 0.18, 0, 0, 'parent');
-          this.setBoneRot('head', bowCycle * 0.25, 0, 0, 'parent');
-          this.setBoneRot('thighR', -0.26, -0.05, 0.16, 'parent');
-          this.setBoneRot('thighL', 0.22, 0.05, -0.16, 'parent');
-        }
-        this.glowLight.intensity = 2.8 + Math.sin(elapsedTotal * 4.0) * 0.8;
+          // Avengers Heroes: Linear triumphant victory stance (character-space axes)
+          const heroPulse = linearTriangleWave((elapsedTotal * 2.0) / (Math.PI * 2));
+          this.verticalBob = 0.02 + heroPulse * 0.015;
+          this.setHeroBoneRot('upperArmR', -2.35, 0, -0.25);
+          this.setHeroBoneRot('forearmR', -0.25, 0, 0);
+          this.setHeroBoneRot('handR', 0, 0, 0);
+          this.setHeroBoneRot('upperArmL', -0.45, 0, 0.22);
+          this.setHeroBoneRot('forearmL', -0.85, 0, 0);
+          this.setHeroBoneRot('handL', 0, 0, 0);
+          this.setHeroBoneRot('chest', -0.08, 0, 0);
+          this.setHeroBoneRot('head', -0.10, 0, 0);
+          this.setHeroBoneRot('thighR', 0.08, 0, -0.08);
+          this.setHeroBoneRot('shinR', 0.10, 0, 0);
+          this.setHeroBoneRot('footR', -0.04, 0, 0);
+          this.setHeroBoneRot('thighL', -0.10, 0, 0.08);
+          this.setHeroBoneRot('shinL', 0.12, 0, 0);
+          this.setHeroBoneRot('footL', -0.04, 0, 0);
+        this.glowLight.intensity = this.profile.id === 'hulk'
+          ? 0.22 + Math.sin(elapsedTotal * 4.0) * 0.05
+          : 2.8 + Math.sin(elapsedTotal * 4.0) * 0.8;
         break;
       }
     }
@@ -2187,11 +1613,12 @@ export class Character3DFighter {
           this.weaponMaterials[i].emissiveIntensity = base * 0.15 * koFactor;
         }
       } else {
-        const isAttacking = this.state === 'jab' || this.state === 'kick' || this.state === 'heavy';
+        const isAttacking = this.state === 'jab' || this.state === 'kick' || this.state === 'heavy' || this.state === 'weapon';
+        const weaponBoost = this.state === 'weapon' ? 2.8 : 0;
         const attackBoost = isAttacking ? 0.6 : 0;
         const twitchBoost = this.keystrokeTimer > 0 ? (this.keystrokeTimer / 0.18) * 0.75 : 0;
         const hitBoost = this.hitFlashTimer > 0 ? (this.hitFlashTimer / this.hitFlashDuration) * 2.8 : 0;
-        const flareMultiplier = 1.0 + twitchBoost + attackBoost + hitBoost;
+        const flareMultiplier = 1.0 + twitchBoost + attackBoost + weaponBoost + hitBoost;
 
         for (let i = 0; i < this.weaponMaterials.length; i++) {
           const base = this.baseWeaponEmissiveIntensities[i] ?? 1.0;
@@ -2209,9 +1636,10 @@ export class Character3DFighter {
           this.bootMaterials[i].emissiveIntensity = base * 0.15 * koFactor;
         }
       } else {
-        const isAttacking = this.state === 'jab' || this.state === 'kick' || this.state === 'heavy';
+        const isAttacking = this.state === 'jab' || this.state === 'kick' || this.state === 'heavy' || this.state === 'weapon';
         const isKick = this.state === 'kick';
-        const kickBoost = isKick ? 1.8 : 0;
+        const isWeaponSlam = this.state === 'weapon' && p >= 0.54 && p <= 0.74;
+        const kickBoost = isKick ? 1.8 : isWeaponSlam ? 2.2 : 0;
         const attackBoost = isAttacking ? 0.6 : 0;
         const twitchBoost = this.keystrokeTimer > 0 ? (this.keystrokeTimer / 0.18) * 0.75 : 0;
         const hitBoost = this.hitFlashTimer > 0 ? (this.hitFlashTimer / this.hitFlashDuration) * 2.8 : 0;
@@ -2228,7 +1656,7 @@ export class Character3DFighter {
     if (this.meshObject) {
       // Attack lunges are local to the mesh (snap back after animation)
       this.meshObject.position.x = this.lungeOffset;
-      this.meshObject.position.y = this.verticalBob;
+      this.meshObject.position.y = this.verticalBob + this.hitLiftOffset;
       this.meshObject.rotation.order = 'YXZ';
       this.meshObject.rotation.x = this.pitchTilt;
       this.meshObject.rotation.z = 0;
@@ -2242,6 +1670,11 @@ export class Character3DFighter {
     // Skip during entrance — setEntranceProgress() drives group.position.x then
     if (this.state !== 'entrance') {
       this.group.position.x = this.targetX + this.recoilOffset + this.typingAdvance;
+    }
+
+    // Update hero-specific dynamic visual effects (Arc Reactor, Mjolnir lightning, Vibranium glow, Gamma pulses)
+    if (this.heroDef?.updateVFX) {
+      this.heroDef.updateVFX(this, delta);
     }
   }
 
@@ -2307,7 +1740,17 @@ export class Character3DFighter {
   }
 
   public dispose() {
-    // ponytail: don't dispose weaponMaterials — they're the GLB's own materials now
+    // Dispose procedural weapon meshes in socketWeaponR if created
+    this.socketWeaponR.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) {
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          mats.forEach((m) => m.dispose());
+        }
+      }
+    });
     this.weaponMaterials = [];
     this.baseWeaponEmissiveIntensities = [];
     this.bootMaterials = [];

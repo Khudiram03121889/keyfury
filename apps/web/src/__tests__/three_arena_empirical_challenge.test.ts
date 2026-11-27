@@ -146,6 +146,9 @@ describe('ThreeCombatArena Milestone 1 Adversarial Empirical Challenge', () => {
         celestial_void: { minX: -8.9, maxX: 8.9, minZ: -3.5, maxZ: 3.5 },
         volcanic_caldera: { minX: -9.4, maxX: 9.6, minZ: -4.1, maxZ: 4.1 },
         highland_sanctuary: { minX: -11.5, maxX: 11.5, minZ: -2.2, maxZ: 2.2 },
+        quarry_3d: { minX: -8.9, maxX: 8.9, minZ: -3.5, maxZ: 3.5 },
+        forgotten_kingdom: { minX: -8.9, maxX: 8.9, minZ: -3.5, maxZ: 3.5 },
+        cyber_dockyard: { minX: -8.9, maxX: 8.9, minZ: -3.5, maxZ: 3.5 },
       };
 
       const mockLoader: any = { load: () => {} };

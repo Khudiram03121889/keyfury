@@ -4,13 +4,21 @@ test('Practice vs AI Bot Duel Flow & Screenshot Capture', async ({ page }) => {
   test.setTimeout(120000);
   page.on('console', (msg) => console.log('[BROWSER CONSOLE]', msg.text()));
 
-  // Navigate to home page
-  await page.goto('http://localhost:5173');
-  await page.click('button:has-text("Play a Duel")');
-  await page.waitForTimeout(800);
+  // Navigate to lobby directly (bypassing splash) or handle landing page
+  await page.goto('http://localhost:5173/?nosplash=1&view=lobby');
+  await page.waitForTimeout(1000);
 
-  // Click Start Bot Fight
-  await page.click('button:has-text("Start Bot Fight")');
+  // If on landing page, click start game / enter arena
+  const playBtn = page.locator('[data-testid="start-game-btn"], button:has-text("Enter Arena"), button:has-text("Play 1v1 Duel"), button:has-text("Play a Duel")').first();
+  if (await playBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await playBtn.click();
+    await page.waitForTimeout(800);
+  }
+
+  // Click Fight Bot / Start Bot Fight
+  const botFightBtn = page.locator('[data-testid="start-bot-fight-btn"], button:has-text("Fight Bot"), button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
+  await expect(botFightBtn).toBeVisible({ timeout: 15000 });
+  await botFightBtn.click();
   await page.waitForTimeout(1000);
 
   // If Arena Selection Modal appears, click START FIGHT
@@ -28,8 +36,8 @@ test('Practice vs AI Bot Duel Flow & Screenshot Capture', async ({ page }) => {
   }
 
   // Click Ready Up & Fight Bot if lobby subview is shown
-  const readyBtn = page.locator('button:has-text("Ready Up")');
-  if (await readyBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+  const readyBtn = page.locator('[data-testid="ready-up-btn"], button:has-text("Ready Up")').first();
+  if (await readyBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
     await readyBtn.click();
   }
 

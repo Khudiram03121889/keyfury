@@ -22,16 +22,19 @@ import {
 import { GuestProfile } from '../lib/supabase';
 import { soundManager } from '../audio/SoundManager';
 import {
-  shadowRonin3d,
-  cyberValkyrie3d,
-  voltShinobi3d,
-  voidAssassin3d
+  ironmanPortrait,
+  captainAmericaPortrait,
+  thorPortrait,
+  hulkPortrait
 } from '../assets/characters';
 import {
   highlandSanctuaryUrl,
   cyberRooftopUrl,
   volcanicCalderaUrl,
-  celestialVoidUrl
+  celestialVoidUrl,
+  quarry3dUrl,
+  forgottenKingdomUrl,
+  cyberDockyardUrl,
 } from '../assets/arenas';
 
 interface LandingPageProps {
@@ -53,48 +56,48 @@ interface ChampionCard {
 
 const CHAMPIONS: ChampionCard[] = [
   {
-    name: 'Shadow Ronin',
-    codename: 'Kage',
-    title: 'The Azure Blade of Neo-Kyoto',
-    archetype: 'Precision Katana Striker',
-    element: 'Azure Plasma',
-    color: '#38bdf8',
-    portrait: shadowRonin3d,
-    signature: 'Azure Plasma Flash',
-    stats: { speed: 9, power: 7, defense: 6 }
-  },
-  {
-    name: 'Cyber Valkyrie',
-    codename: 'Freya',
-    title: 'Vanguard Heavy Exo-Brawler',
-    archetype: 'Heavy Titanium Brawler',
-    element: 'Crimson Core',
+    name: 'Iron Man',
+    codename: 'Mark 85',
+    title: 'Armored Genius of Stark Industries',
+    archetype: 'Armored Repulsor Striker',
+    element: 'Arc Repulsor',
     color: '#ef4444',
-    portrait: cyberValkyrie3d,
-    signature: 'Crimson Impact Overdrive',
-    stats: { speed: 5, power: 10, defense: 9 }
+    portrait: ironmanPortrait,
+    signature: 'Unibeam Repulsor Overdrive',
+    stats: { speed: 9, power: 8, defense: 7 }
   },
   {
-    name: 'Volt Shinobi',
-    codename: 'Raijin',
-    title: 'High-Voltage Cyber Infiltrator',
-    archetype: 'Lightning Rushdown Ninja',
-    element: 'Volt Lightning',
-    color: '#f59e0b',
-    portrait: voltShinobi3d,
-    signature: 'Thunder Tempest Surge',
-    stats: { speed: 10, power: 6, defense: 5 }
+    name: 'Captain America',
+    codename: 'First Avenger',
+    title: 'Super-Soldier Tactical Sentinel',
+    archetype: 'Tactical Shield Brawler',
+    element: 'Vibranium Kinetic',
+    color: '#3b82f6',
+    portrait: captainAmericaPortrait,
+    signature: 'Vibranium Shield Ricochet',
+    stats: { speed: 8, power: 7, defense: 10 }
   },
   {
-    name: 'Void Assassin',
-    codename: 'Nyx',
-    title: 'Shadow Rift Dimensional Stalker',
-    archetype: 'Dimensional Stealth Stalker',
-    element: 'Amethyst Void',
-    color: '#a855f7',
-    portrait: voidAssassin3d,
-    signature: 'Amethyst Rift Strike',
-    stats: { speed: 8, power: 8, defense: 5 }
+    name: 'Thor',
+    codename: 'Odinson',
+    title: 'Asgardian God of Thunder',
+    archetype: 'Asgardian Thunder Striker',
+    element: 'Asgardian Thunder',
+    color: '#38bdf8',
+    portrait: thorPortrait,
+    signature: 'Mjolnir Bifrost Thunderstrike',
+    stats: { speed: 7, power: 10, defense: 8 }
+  },
+  {
+    name: 'Hulk',
+    codename: 'Gamma Goliath',
+    title: 'Unstoppable Gamma-Powered Titan',
+    archetype: 'Gamma Heavy Juggernaut',
+    element: 'Gamma Radiation',
+    color: '#22c55e',
+    portrait: hulkPortrait,
+    signature: 'Gamma Worldbreaker Smash',
+    stats: { speed: 6, power: 10, defense: 10 }
   }
 ];
 
@@ -134,6 +137,27 @@ const ARENAS: ArenaCard[] = [
     description: 'Cosmic platform surrounded by deep-space nebulas, orbital stardust, and shattered astrolabes.',
     image: celestialVoidUrl,
     tag: 'Cosmic Dimension'
+  },
+  {
+    name: 'KGF Industrial Quarry',
+    subtitle: 'Heavy Dust Basin',
+    description: 'Massive open-pit stone quarry surrounded by sheer canyon cliffs, heavy mining dump trucks, and steel conveyors.',
+    image: quarry3dUrl,
+    tag: 'Industrial Hazard'
+  },
+  {
+    name: 'The Forgotten Kingdom',
+    subtitle: 'Ancient Mountain Pagoda',
+    description: 'Sacred high-altitude temple platform with a massive swinging bronze bell, dragon statues, and runic portal rings.',
+    image: forgottenKingdomUrl,
+    tag: 'Ancient Mythic'
+  },
+  {
+    name: 'Cyber Dockyard 42',
+    subtitle: 'Neo-Harbor Sector D-02',
+    description: 'Rain-soaked maritime terminal with towering gantry cranes, container stacks, and reflective cyberpunk harbor waters.',
+    image: cyberDockyardUrl,
+    tag: 'Cyber Maritime'
   }
 ];
 
@@ -141,12 +165,12 @@ const FAQS = [
   {
     question: 'What is KeyFury?',
     answer:
-      'KeyFury is a free, web-based 3D typing fighting game powered by WebGL and Three.js. Keystrokes directly trigger real-time martial arts strikes, combos, and specials between 3D champions in cinematic arenas. Instead of passive WPM tests, players duel in fast-paced 60-to-90-second 1v1 battles to deplete the opponent\'s 200 HP health bar. Playable seamlessly on both desktop and mobile devices.'
+      'KeyFury is a free, web-based 3D typing fighting game powered by WebGL and Three.js. Keystrokes directly trigger real-time martial arts strikes, combos, and specials between 3D champions in cinematic arenas. Instead of passive WPM tests, players duel in fast-paced 60-second 1v1 battles to deplete the opponent\'s 200 HP health bar. Playable seamlessly on both desktop and mobile devices.'
   },
   {
     question: 'How does 3D typing fighting combat work?',
     answer:
-      'Both warriors enter the arena with 200 HP. Players receive synchronized, seeded word decks. Typing short words executes rapid Jabs, medium words trigger Kicks, and long words launch Heavy Strikes. Consecutive error-free words build combo streaks for bonus damage and weapon finishers. Each typing error incurs a -2 HP penalty, penalizing reckless mashing and rewarding pinpoint typing accuracy.'
+      'Both warriors enter the arena with 200 HP. Players receive synchronized, seeded word decks. Typing short words executes rapid Jabs, medium words trigger Kicks, and long words launch Heavy Strikes and Weapon Finishers. Consecutive error-free words build combo streaks for bonus damage. Each typing error incurs a -2 HP penalty, penalizing reckless mashing and rewarding pinpoint typing accuracy.'
   },
   {
     question: 'Can I play KeyFury on mobile devices as well as desktop?',
@@ -156,7 +180,7 @@ const FAQS = [
   {
     question: 'What 3D champions and arenas are available in KeyFury?',
     answer:
-      'KeyFury features 4 distinct 3D champions—Shadow Ronin (precision katana), Cyber Valkyrie (heavy exo-brawler), Volt Shinobi (lightning rushdown), and Void Assassin (dimensional stealth)—across 4 cinematic 3D arenas: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, and Celestial Void.'
+      'KeyFury features 4 distinct 3D Avengers champions—Iron Man (Mark 85 Arc Repulsor), Captain America (Vibranium Shield), Thor (Asgardian Thunder), and Hulk (Gamma Goliath)—across 7 cinematic 3D arenas: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, Celestial Void, KGF Industrial Quarry, The Forgotten Kingdom, and Cyber Dockyard 42.'
   },
   {
     question: 'Is KeyFury free to play, and do I need to download software?',
@@ -300,8 +324,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
           }}
         >
           Experience the adrenaline of real-time 1v1 typing combat powered by Three.js 3D WebGL.
-          Master 4 champions across 4 arenas. Type target words accurately to deal damage, build lethal combos,
-          and drain your rival's 200 HP health bar in high-stakes 90-second duels. Playable seamlessly on both Desktop and Mobile with physical or on-screen touch keyboards.
+          Master 4 Avengers champions across 4 arenas. Type target words accurately to deal damage, build lethal combos,
+          and drain your rival's 200 HP health bar in high-stakes 60-second duels. Playable seamlessly on both Desktop and Mobile with physical or on-screen touch keyboards.
         </p>
 
         {/* Quick Highlights Pill Badges */}
@@ -385,7 +409,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
             Choose Your 3D Champion
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', maxWidth: '600px', margin: '0 auto' }}>
-            Four cybernetic warriors with distinct archetypes, elemental attacks, and weapon signatures.
+            Four iconic Avengers champions with distinct archetypes, elemental attacks, and weapon signatures.
           </p>
         </div>
 
@@ -635,10 +659,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
               <Award size={26} />
             </div>
             <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '8px', color: 'var(--text-heading)' }}>
-              3. Deplete 200 HP or Win at 90s
+              3. Deplete 200 HP or Win at 60s
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.5 }}>
-              Knock out your opponent before 90 seconds expire for an instant KO victory, or hold the health
+              Knock out your opponent before 60 seconds expire for an instant KO victory, or hold the health
               lead when the bell rings to climb the global Elo MMR ladder.
             </p>
           </div>

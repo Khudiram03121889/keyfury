@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { RankTier, getRankTier } from '../components/ranked/RankBadge';
 import { CharacterId, DEFAULT_CHARACTER_ID, isValidCharacterId, ArenaId, DEFAULT_ARENA_ID } from '@keyfury/game-core';
+import { formatWarriorId } from './warriorId';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -17,6 +18,9 @@ export function getSavedSelectedCharacter(): CharacterId {
     const saved = localStorage.getItem(SELECTED_CHARACTER_KEY);
     if (saved && isValidCharacterId(saved)) {
       return saved;
+    }
+    if (saved) {
+      localStorage.setItem(SELECTED_CHARACTER_KEY, DEFAULT_CHARACTER_ID);
     }
   } catch (_e) {}
   return DEFAULT_CHARACTER_ID;
@@ -250,7 +254,7 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
         localStorage.setItem('keyfury_guest_name', g.displayName);
 
         // Attempt creating profile in DB
-        await supabase.from('profiles').insert([{
+        await supabase.from('profiles').upsert([{
           id: g.id,
           display_name: g.displayName,
           avatar_url: g.avatarUrl,
@@ -449,6 +453,104 @@ export async function signInWithEmail(email: string, pass: string) {
   return data;
 }
 
+/**
+ * Links/restores a player profile by its 10-character Warrior ID (e.g. KF83920194).
+ * Allows players to have the exact same identity, MMR, and stats across web browsers and Android APK.
+ */
+export async function linkWarriorId(
+  warriorCode: string
+): Promise<{ success: boolean; message: string; profile?: UserProfile }> {
+  const code = warriorCode.trim().toUpperCase();
+  if (!code) {
+    return { success: false, message: 'Please enter a Warrior ID.' };
+  }
+  if (!/^KF\d{8}$/i.test(code)) {
+    return { success: false, message: 'Warrior ID must start with KF followed by 8 digits (e.g. KF83920194).' };
+  }
+
+  // 1. Try finding matching profile in Supabase profiles
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .limit(1000);
+
+      if (!error && data && data.length > 0) {
+        const match = data.find(p => formatWarriorId(p.id).toUpperCase() === code);
+        if (match) {
+          localStorage.setItem('keyfury_guest_id', match.id);
+          localStorage.setItem('keyfury_guest_name', match.display_name);
+          if (match.avatar_url) localStorage.setItem('keyfury_avatar', match.avatar_url);
+          if (match.keycap_theme) localStorage.setItem('keyfury_theme', match.keycap_theme);
+          localStorage.setItem(`keyfury_profile_${match.id}`, JSON.stringify({
+            id: match.id,
+            displayName: match.display_name,
+            mmr: match.mmr || 1000,
+            rankTier: match.rank_tier || 'Bronze',
+            avatarUrl: match.avatar_url,
+            keycapTheme: match.keycap_theme || 'cyberpunk',
+            matchesPlayed: match.matches_played || 0,
+            wins: match.wins || 0,
+            losses: match.losses || 0
+          }));
+
+          const fullProfile = await getUserProfile(match.id);
+          return {
+            success: true,
+            message: `Linked to Warrior ${match.display_name} (${code})!`,
+            profile: fullProfile || undefined
+          };
+        }
+      }
+    } catch (err: any) {
+      console.warn('Supabase lookup warning during linkWarriorId:', err);
+    }
+  }
+
+  // 2. Check local accounts
+  try {
+    const accounts = JSON.parse(localStorage.getItem('keyfury_user_accounts') || '[]');
+    const accountMatch = accounts.find((a: any) => formatWarriorId(a.id).toUpperCase() === code);
+    if (accountMatch) {
+      localStorage.setItem('keyfury_guest_id', accountMatch.id);
+      localStorage.setItem('keyfury_guest_name', accountMatch.displayName);
+      const p = await getUserProfile(accountMatch.id);
+      return {
+        success: true,
+        message: `Linked to Warrior ${accountMatch.displayName} (${code})!`,
+        profile: p || undefined
+      };
+    }
+  } catch (_e) {}
+
+  // 3. Fallback: adopt the warrior code directly as the player's persistent identity
+  localStorage.setItem('keyfury_guest_id', code);
+  const existingName = localStorage.getItem('keyfury_guest_name') || `Warrior ${code.slice(-4)}`;
+  localStorage.setItem('keyfury_guest_name', existingName);
+
+  // If supabase is available, attempt to register this profile so other devices find it immediately
+  if (supabase) {
+    try {
+      await supabase.from('profiles').upsert([{
+        id: code,
+        display_name: existingName,
+        keycap_theme: localStorage.getItem('keyfury_theme') || 'cyberpunk',
+        mmr: 1000,
+        rank_tier: 'Bronze',
+        rank_division: 'I'
+      }]);
+    } catch (_e) {}
+  }
+
+  const p = await getUserProfile(code);
+  return {
+    success: true,
+    message: `Warrior ID linked: ${code}!`,
+    profile: p || undefined
+  };
+}
+
 export async function signInWithOAuth(provider: 'github' | 'google' | 'discord') {
   if (!supabase) {
     throw new Error('Supabase client is not initialized.');
@@ -608,10 +710,15 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
     try {
       const parsed = JSON.parse(savedProfile);
       if (parsed) {
+        const validChar = isValidCharacterId(parsed.selectedCharacter)
+          ? parsed.selectedCharacter
+          : isValidCharacterId(parsed.characterId)
+          ? parsed.characterId
+          : savedCharacter;
         return {
           ...parsed,
-          selectedCharacter: parsed.selectedCharacter || parsed.characterId || savedCharacter,
-          characterId: parsed.characterId || parsed.selectedCharacter || savedCharacter
+          selectedCharacter: validChar,
+          characterId: validChar
         };
       }
     } catch (_e) {}
@@ -819,9 +926,9 @@ export async function getLeaderboard(limit = 100, offset = 0): Promise<UserProfi
 
   const BENCHMARKS: Partial<UserProfile>[] = [
     { id: 'bm-gm-1', displayName: 'ZenithOverlord', mmr: 3340, rankTier: 'Grandmaster', wins: 88, losses: 12, avgWpm: 142, peakWpm: 158, accuracy: 99.4, bio: 'Apex Keyboard Grandmaster' },
-    { id: 'bm-m-1', displayName: 'NeonViper', mmr: 2920, rankTier: 'Master', wins: 64, losses: 18, avgWpm: 126, peakWpm: 140, accuracy: 98.8, bio: 'Swift Volt Shinobi Master' },
-    { id: 'bm-d-1', displayName: 'ValkyriePrime', mmr: 2510, rankTier: 'Diamond', wins: 49, losses: 21, avgWpm: 112, peakWpm: 128, accuracy: 98.1, bio: 'Cyber Valkyrie Ace' },
-    { id: 'bm-p-1', displayName: 'KageRonin', mmr: 2140, rankTier: 'Platinum', wins: 38, losses: 22, avgWpm: 98, peakWpm: 115, accuracy: 97.5, bio: 'Shadow Blade Duelist' },
+    { id: 'bm-m-1', displayName: 'OdinsonPrime', mmr: 2920, rankTier: 'Master', wins: 64, losses: 18, avgWpm: 126, peakWpm: 140, accuracy: 98.8, bio: 'Asgardian Thunder Master' },
+    { id: 'bm-d-1', displayName: 'SentinelCap', mmr: 2510, rankTier: 'Diamond', wins: 49, losses: 21, avgWpm: 112, peakWpm: 128, accuracy: 98.1, bio: 'Vibranium Shield Ace' },
+    { id: 'bm-p-1', displayName: 'StarkMark85', mmr: 2140, rankTier: 'Platinum', wins: 38, losses: 22, avgWpm: 98, peakWpm: 115, accuracy: 97.5, bio: 'Arc Repulsor Duelist' },
     { id: 'bm-g-1', displayName: 'HyperStrike', mmr: 1720, rankTier: 'Gold', wins: 28, losses: 20, avgWpm: 84, peakWpm: 98, accuracy: 96.8, bio: 'Gold Tier Gladiator' },
     { id: 'bm-s-1', displayName: 'SwiftStriker', mmr: 1350, rankTier: 'Silver', wins: 18, losses: 16, avgWpm: 68, peakWpm: 82, accuracy: 95.4, bio: 'Silver League Challenger' }
   ];

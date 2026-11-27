@@ -484,6 +484,135 @@ export class SoundSynth {
     osc.start(now);
     osc.stop(now + 0.18);
   }
+
+  /**
+   * Metallic Ringing Vibranium Shield Clang + Ground Shockwave Impact
+   * Triggered by Captain America's Shield Vault Smash.
+   */
+  public playVibraniumShieldClang(): void {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+
+    // 1. Heavy sub-bass ground slam thud
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(165, now);
+    subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.38);
+    subGain.gain.setValueAtTime(0.65, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    subOsc.connect(subGain);
+    subGain.connect(this.masterGain);
+    subOsc.start(now);
+    subOsc.stop(now + 0.42);
+
+    // 2. Crisp metallic strike transient (bandpass noise burst)
+    const burstDur = 0.09;
+    const bufSize = Math.floor(ctx.sampleRate * burstDur);
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.02));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now);
+    bp.Q.setValueAtTime(2.2, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.45, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + burstDur);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + burstDur);
+
+    // 3. Long metallic ringing Vibranium harmonic partials (clang + shimmer resonance)
+    const partials = [
+      { freq: 587.3, vol: 0.28, dur: 1.15 },
+      { freq: 591.1, vol: 0.18, dur: 1.10 },
+      { freq: 932.3, vol: 0.24, dur: 1.00 },
+      { freq: 937.0, vol: 0.14, dur: 0.95 },
+      { freq: 1479.9, vol: 0.20, dur: 0.85 },
+      { freq: 2349.3, vol: 0.14, dur: 0.70 },
+      { freq: 3729.0, vol: 0.08, dur: 0.45 },
+    ];
+    partials.forEach(({ freq, vol, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + dur);
+    });
+  }
+
+  /**
+   * Iron Man Repulsor Plasma Blast (high-tech turbine whine + crisp photonic snap).
+   */
+  public playRepulsorBlast(): void {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1450, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.16);
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.18);
+
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(220, now);
+    sub.frequency.exponentialRampToValueAtTime(60, now + 0.14);
+    subGain.gain.setValueAtTime(0.4, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.15);
+  }
+
+  /**
+   * Iron Man Heavy Unibeam / Sky Dive Thrust Boom.
+   */
+  public playUnibeamLaser(): void {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    [220, 440, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.42);
+      gain.gain.setValueAtTime(0.24 / (idx + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 0.44);
+    });
+  }
 }
 
 export const soundSynth = new SoundSynth();

@@ -3,7 +3,10 @@ import {
   highlandSanctuaryUrl,
   cyberRooftopUrl,
   volcanicCalderaUrl,
-  celestialVoidUrl
+  celestialVoidUrl,
+  quarry3dUrl,
+  forgottenKingdomUrl,
+  cyberDockyardUrl,
 } from '../assets/arenas/index';
 import {
   solve2BoneIK,
@@ -73,10 +76,10 @@ export class StickFightScene extends Phaser.Scene {
   private p2State: FighterState = 'idle';
 
   // Modular Character Skin Definitions
-  public p1CharId: CharacterId = 'shadow_ronin';
-  public p2CharId: CharacterId = 'cyber_valkyrie';
-  public p1CharDef: CharacterDefinition = getCharacterDefinition('shadow_ronin');
-  public p2CharDef: CharacterDefinition = getCharacterDefinition('cyber_valkyrie');
+  public p1CharId: CharacterId = 'ironman';
+  public p2CharId: CharacterId = 'captain_america';
+  public p1CharDef: CharacterDefinition = getCharacterDefinition('ironman');
+  public p2CharDef: CharacterDefinition = getCharacterDefinition('captain_america');
 
   // Modular Arena Environment Definition
   public currentArenaId: ArenaId = 'highland_sanctuary';
@@ -150,14 +153,11 @@ export class StickFightScene extends Phaser.Scene {
     this.load.image('arena_cyber_rooftop', cyberRooftopUrl);
     this.load.image('arena_volcanic_caldera', volcanicCalderaUrl);
     this.load.image('arena_celestial_void', celestialVoidUrl);
+    this.load.image('arena_quarry_3d', quarry3dUrl);
+    this.load.image('arena_forgotten_kingdom', forgottenKingdomUrl);
+    this.load.image('arena_cyber_dockyard', cyberDockyardUrl);
     // Legacy fallback support
     this.load.image('highland_bg', highlandSanctuaryUrl);
-
-    // Cyber Valkyrie and Shadow Ronin have real modular atlases. The other
-    // fighters deliberately retain their vector fallback until their own
-    // atlases exist; do not request missing JSON/PNG files from Vite.
-    ModularAtlasManager.preloadInScene(this, 'shadow_ronin');
-    ModularAtlasManager.preloadInScene(this, 'cyber_valkyrie');
   }
 
   public getPlatformY(): number {
@@ -715,12 +715,12 @@ export class StickFightScene extends Phaser.Scene {
 
     if (attackKind === 'jab') {
       moveState = 'jab';
-      moveTitle = attackerCharDef.id === 'shadow_ronin' ? 'PLASMA JAB' : attackerCharDef.id === 'cyber_valkyrie' ? 'HYDRAULIC JAB' : attackerCharDef.id === 'volt_shinobi' ? 'VOLT JAB' : 'VOID JAB';
+      moveTitle = attackerCharDef.id === 'ironman' ? 'REPULSOR JAB' : attackerCharDef.id === 'captain_america' ? 'SHIELD JAB' : attackerCharDef.id === 'thor' ? 'THUNDER JAB' : 'GAMMA JAB';
       color = attackerCharDef.theme.primaryColor;
     } else if (attackKind === 'kick') {
       if (comboStreak >= 6) {
         moveState = 'jump_kick';
-        moveTitle = attackerCharDef.id === 'shadow_ronin' ? 'FLYING BLADE' : attackerCharDef.id === 'cyber_valkyrie' ? 'ROCKET KICK' : attackerCharDef.id === 'volt_shinobi' ? 'LIGHTNING DIVE' : 'SHADOW LEAP';
+        moveTitle = attackerCharDef.id === 'ironman' ? 'THRUSTER KICK' : attackerCharDef.id === 'captain_america' ? 'SENTINEL KICK' : attackerCharDef.id === 'thor' ? 'BIFROST DIVE' : 'SEISMIC LEAP';
         color = attackerCharDef.theme.accentColor;
       } else {
         moveState = 'kick';
@@ -1055,17 +1055,17 @@ export class StickFightScene extends Phaser.Scene {
       p.active = true;
 
       // Character-specific elemental particle styles
-      if (charDef?.id === 'volt_shinobi') {
+      if (charDef?.id === 'thor') {
         p.type = i % 3 === 0 ? 'spark' : i % 5 === 0 ? 'lightning' : 'circle';
         p.lifetimeMs = 200 + Math.random() * 100;
-      } else if (charDef?.id === 'void_assassin') {
+      } else if (charDef?.id === 'captain_america') {
         p.type = i % 3 === 0 ? 'orbital' : i % 6 === 0 ? 'disc' : 'circle';
         p.angle = Math.random() * Math.PI * 2;
         p.angularVelocity = (Math.random() - 0.5) * 8;
         p.lifetimeMs = 380 + Math.random() * 120;
-      } else if (charDef?.id === 'shadow_ronin') {
+      } else if (charDef?.id === 'ironman') {
         p.type = i % 2 === 0 ? 'spark' : 'circle';
-      } else if (charDef?.id === 'cyber_valkyrie') {
+      } else if (charDef?.id === 'hulk') {
         p.type = 'circle';
         p.size = Math.random() * (isHeavy ? 6 : 4) + 2.5;
       } else {
@@ -1082,9 +1082,9 @@ export class StickFightScene extends Phaser.Scene {
 
     const charDef = charDefParam ?? (typeof colorStrOrPalette === 'string' ? (colorStrOrPalette === '#ef4444' || colorStrOrPalette === '#f43f5e' ? this.p2CharDef : this.p1CharDef) : this.p1CharDef);
 
-    if (charDef?.id === 'volt_shinobi') {
-      // Jagged gold zigzag lightning sparks
-      graphics.lineStyle(3, 0xfde047, 1);
+    if (charDef?.id === 'thor') {
+      // Jagged Asgardian lightning sparks
+      graphics.lineStyle(3, 0x7dd3fc, 1);
       const numBolts = 8;
       for (let i = 0; i < numBolts; i++) {
         const baseAngle = (i * Math.PI * 2) / numBolts;
@@ -1099,9 +1099,9 @@ export class StickFightScene extends Phaser.Scene {
         graphics.lineTo(endX, endY);
         graphics.strokePath();
       }
-    } else if (charDef?.id === 'cyber_valkyrie') {
-      // Crimson explosive blast star
-      graphics.lineStyle(4, 0xef4444, 1);
+    } else if (charDef?.id === 'hulk') {
+      // Gamma seismic shockwave star
+      graphics.lineStyle(4, 0x22c55e, 1);
       const numRays = 8;
       for (let i = 0; i < numRays; i++) {
         const angle = (i * Math.PI * 2) / numRays;
@@ -1111,11 +1111,11 @@ export class StickFightScene extends Phaser.Scene {
         graphics.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
         graphics.strokePath();
       }
-      graphics.fillStyle(0xfecaca, 1);
+      graphics.fillStyle(0x86efac, 1);
       graphics.fillCircle(x, y, 6);
-    } else if (charDef?.id === 'void_assassin') {
-      // Swirling amethyst void shards
-      graphics.lineStyle(3, 0xc084fc, 1);
+    } else if (charDef?.id === 'captain_america') {
+      // Vibranium kinetic star shards
+      graphics.lineStyle(3, 0x3b82f6, 1);
       const numShards = 6;
       for (let i = 0; i < numShards; i++) {
         const angle = (i * Math.PI * 2) / numShards;
@@ -1126,8 +1126,8 @@ export class StickFightScene extends Phaser.Scene {
         graphics.strokePath();
       }
     } else {
-      // Sharp cutting azure plasma spikes
-      graphics.lineStyle(3, 0x00e5ff, 1);
+      // Iron Man Arc Repulsor spikes
+      graphics.lineStyle(3, 0x38bdf8, 1);
       const numSparks = 10;
       for (let i = 0; i < numSparks; i++) {
         const angle = (i * Math.PI * 2) / numSparks;
@@ -1198,7 +1198,7 @@ export class StickFightScene extends Phaser.Scene {
     fxG.clear();
 
     const isP1 = facing === 1;
-    const activeCharDef = charDef ?? (isP1 ? this.p1CharDef : this.p2CharDef) ?? getCharacterDefinition('shadow_ronin');
+    const activeCharDef = charDef ?? (isP1 ? this.p1CharDef : this.p2CharDef) ?? getCharacterDefinition('ironman');
     const bodyColor = activeCharDef.theme.bodyColor;
     const gloveColor = activeCharDef.theme.gloveColor;
     const eyeColor = activeCharDef.theme.eyeColor;
@@ -1233,19 +1233,13 @@ export class StickFightScene extends Phaser.Scene {
     let rFootX = rHipX + facing * 20; // Lead foot
     let rFootY = y;
 
-    // Cyber Valkyrie's reference design is a tall, front-facing exo-armour
-    // stance with both gauntlets naturally at the hips. The default fighter
-    // guard was built for a narrow side-on stick figure and forced her hands
-    // over the breastplate. Keep the combat states below intact: they replace
-    // these neutral targets for jabs, kicks, heavies, hits and knockdowns.
-    if (activeCharDef.id === 'cyber_valkyrie') {
-      // Heroic athletic exoskeleton proportions directly matching atlas-v3-consistent-source.png
+    if (activeCharDef.id === 'hulk') {
+      // Heavy Goliath proportions for Hulk
       hipY = y - 76;
       neckX = x;
       neckY = y - 136;
       headX = neckX;
       headY = neckY - 20;
-      // Anatomical shoulder span: rear shoulder on left flank, lead shoulder on right flank
       lShoulderX = neckX - facing * 26;
       lShoulderY = neckY + 8;
       rShoulderX = neckX + facing * 20;
@@ -1254,7 +1248,6 @@ export class StickFightScene extends Phaser.Scene {
       lHipX = hipX - facing * 12;
       rHipX = hipX + facing * 12;
       if (state === 'idle') {
-        // Dynamic, open brawler stance: lead hand extended forward at guard height, rear fist protecting flank
         lHandX = lShoulderX - facing * 12;
         lHandY = lShoulderY + 28;
         rHandX = rShoulderX + facing * 26;
@@ -1343,10 +1336,10 @@ export class StickFightScene extends Phaser.Scene {
       rHandY = y - 6;
     }
 
-    const armLen1 = activeCharDef.id === 'cyber_valkyrie' ? 26 : 24;
-    const armLen2 = activeCharDef.id === 'cyber_valkyrie' ? 26 : 24;
-    const legLen1 = activeCharDef.id === 'cyber_valkyrie' ? 40 : 30;
-    const legLen2 = activeCharDef.id === 'cyber_valkyrie' ? 40 : 30;
+    const armLen1 = activeCharDef.id === 'hulk' ? 26 : 24;
+    const armLen2 = activeCharDef.id === 'hulk' ? 26 : 24;
+    const legLen1 = activeCharDef.id === 'hulk' ? 40 : 30;
+    const legLen2 = activeCharDef.id === 'hulk' ? 40 : 30;
 
     const armL = solve2BoneIK({ x: lShoulderX, y: lShoulderY }, { x: lHandX, y: lHandY }, armLen1, armLen2, facing as 1 | -1);
     const armR = solve2BoneIK({ x: rShoulderX, y: rShoulderY }, { x: rHandX, y: rHandY }, armLen1, armLen2, facing as 1 | -1);
@@ -1480,7 +1473,7 @@ export class StickFightScene extends Phaser.Scene {
 
     drawCharacterWaistAndScarf(g, finalHipX, finalHipY, finalHeadX, finalHeadY, facing, activeCharDef, state, time);
 
-    // Head & Custom Modular Headgear (Kabuto, Valkyrie, Shinobi, Shadow Hood)
+    // Head & Custom Modular Headgear (Mark 85, Stealth Cowl, Asgardian Helm, Gamma Brow)
     drawCharacterHeadgear(g, finalHeadX, finalHeadY, facing, activeCharDef, state, time);
 
     // Legacy accessory overlay support if explicitly requested
@@ -1512,7 +1505,7 @@ export class StickFightScene extends Phaser.Scene {
     drawTaperedLimb(g, { x: rShoulderX, y: rShoulderY }, armR.joint, 9, 7, bodyColor);
     drawTaperedLimb(g, armR.joint, armR.tip, 7, 5, bodyColor);
 
-    // Custom Gauntlets & Signature Weapons (Plasma Katana, Hydraulic Fist, Lightning Kunai, Void Daggers)
+    // Custom Gauntlets & Signature Weapons (Repulsor Gauntlets, Vibranium Shield, Mjolnir, Gamma Fists)
     drawCharacterGauntletsAndWeapons(g, fxG, armL, armR, facing, activeCharDef, state, time);
 
     // 4. Knockdown Dazed Stars

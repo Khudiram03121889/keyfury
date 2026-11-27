@@ -1,8 +1,0 @@
-=== MASTER TEXTURED 4-FIGHTER EXPORT ===
-
-Exported Shadow_Ronin.glb: 4,253,868 bytes
-Exported Cyber_Valkyrie.glb: 6,327,888 bytes
-Exported Volt_Shinobi.glb: 3,983,180 bytes
-Exported Void_Assassin.glb: 3,837,468 bytes
-
->>> Saved Master Blend with packed PBR textures!

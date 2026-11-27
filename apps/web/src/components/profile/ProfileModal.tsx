@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, Trophy, Zap, Target, Flame, Palette, Edit2, Check, LogOut, History, Shield, Sparkles, Award, Lock, CheckCircle2, Download } from 'lucide-react';
+import { X, User, Trophy, Zap, Target, Flame, Palette, Edit2, Check, LogOut, History, Shield, Sparkles, Award, Lock, CheckCircle2, Download, Copy, Link2 } from 'lucide-react';
 import { UserProfile, MatchHistoryItem, updateUserProfile, getRecentGuestMatches, signOut, getUserAchievements, UserAchievement, DEFAULT_ACHIEVEMENTS, Achievement } from '../../lib/supabase';
 import { RankBadge } from '../ranked/RankBadge';
 import { RankTiersModal } from '../ranked/RankTiersModal';
 import { downloadMatchCard } from '../../lib/downloadMatchCard';
+import { formatWarriorId } from '../../lib/warriorId';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface ProfileModalProps {
   userProfile: UserProfile | null;
   onProfileUpdated?: () => void;
   onUpgradeGuest?: () => void;
+  onOpenAuth?: (mode: 'login' | 'register' | 'link_id') => void;
 }
 
 const PRESET_AVATARS = [
@@ -43,7 +45,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onClose,
   userProfile,
   onProfileUpdated,
-  onUpgradeGuest
+  onUpgradeGuest,
+  onOpenAuth
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'achievements' | 'customize' | 'history'>('overview');
   const [matchHistory, setMatchHistory] = useState<MatchHistoryItem[]>([]);
@@ -51,6 +54,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showRankTiersModal, setShowRankTiersModal] = useState(false);
   const [achCategoryFilter, setAchCategoryFilter] = useState<'all' | 'combat' | 'speed' | 'ranked' | 'skill'>('all');
+  const [copiedId, setCopiedId] = useState(false);
 
   // Edit fields
   const [isEditing, setIsEditing] = useState(false);
@@ -59,6 +63,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [selectedAvatar, setSelectedAvatar] = useState(userProfile?.avatarUrl || PRESET_AVATARS[0]);
   const [selectedTheme, setSelectedTheme] = useState(userProfile?.keycapTheme || 'cyberpunk');
   const [saving, setSaving] = useState(false);
+
+  const handleCopyWarriorId = () => {
+    if (!userProfile?.id) return;
+    const code = formatWarriorId(userProfile.id);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code);
+    }
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
+  };
 
   useEffect(() => {
     if (userProfile) {
@@ -235,6 +249,62 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: '2px' }}>
                 {bio || userProfile.bio || 'KeyFury competitive typist warrior.'}
               </p>
+
+              {/* Official 10-character Warrior ID Row */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.35)',
+                  borderRadius: '8px',
+                  padding: '3px 8px'
+                }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 900, fontFamily: 'var(--font-mono)', color: '#38bdf8', letterSpacing: '0.6px' }}>
+                    ID: {formatWarriorId(userProfile.id)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyWarriorId}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: copiedId ? '#34d399' : '#94a3b8',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                    title="Copy 10-character Warrior ID"
+                  >
+                    {copiedId ? <Check size={13} color="#34d399" /> : <Copy size={13} />}
+                  </button>
+                </div>
+
+                {onOpenAuth && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuth('link_id')}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      borderRadius: '8px',
+                      color: '#cbd5e1',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                    title="Sync with your Android APK or another browser"
+                  >
+                    <Link2 size={12} /> Sync / Link ID
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Rank Badge Header (Clickable to view all Rank Tiers & Progression) */}

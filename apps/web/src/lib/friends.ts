@@ -1,6 +1,7 @@
 import { supabase, UserProfile } from './supabase';
 import { getRankTier } from '../components/ranked/RankBadge';
 import { soundManager } from '../audio/SoundManager';
+import { formatWarriorId } from './warriorId';
 
 export interface FriendItem {
   friendshipId: string;
@@ -304,7 +305,10 @@ export async function sendFriendRequest(
     return { success: false, message: 'Please enter a valid Player ID or name.' };
   }
 
-  if (query.toLowerCase() === currentUserId.toLowerCase()) {
+  if (
+    query.toLowerCase() === currentUserId.toLowerCase() ||
+    query.toUpperCase() === formatWarriorId(currentUserId).toUpperCase()
+  ) {
     return { success: false, message: 'You cannot add yourself as a friend.' };
   }
 
@@ -312,10 +316,16 @@ export async function sendFriendRequest(
     // 1. Look up target player in profiles
     let targetProfile: any = null;
 
-    // Check if query is exact UUID
+    // Check if query is 10-character KeyFury Warrior ID (e.g. KF83920194)
+    const isWarriorCode = /^KF\d{8}$/i.test(query);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query);
 
-    if (isUuid) {
+    if (isWarriorCode) {
+      const { data: allProfiles } = await supabase.from('profiles').select('id, display_name').limit(500);
+      if (allProfiles) {
+        targetProfile = allProfiles.find(p => formatWarriorId(p.id).toUpperCase() === query.toUpperCase()) || null;
+      }
+    } else if (isUuid) {
       const { data } = await supabase.from('profiles').select('id, display_name').eq('id', query).maybeSingle();
       targetProfile = data;
     } else {
@@ -451,7 +461,7 @@ export async function sendChallengeInvite(params: {
           receiver_id: params.receiverId,
           room_code: params.roomCode,
           arena_id: params.arenaId || 'cyber_rooftop',
-          character_id: params.characterId || 'shadow_ronin',
+          character_id: params.characterId || 'ironman',
           match_duration: params.matchDuration || 60,
           status: 'pending',
           expires_at: new Date(Date.now() + 60000).toISOString() // 60s invite window

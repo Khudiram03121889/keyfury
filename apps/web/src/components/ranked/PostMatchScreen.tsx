@@ -4,6 +4,7 @@ import { RankBadge, getRankTier } from './RankBadge';
 import { UserProfile, saveMatchStats, Achievement } from '../../lib/supabase';
 import { soundManager } from '../../audio/SoundManager';
 import { downloadMatchCard } from '../../lib/downloadMatchCard';
+import { formatWarriorId } from '../../lib/warriorId';
 
 export interface MatchPlayerStats {
   displayName: string;
@@ -96,6 +97,9 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
     return () => clearInterval(interval);
   }, [mmrDelta, initialMmr]);
 
+  const [toastAchievement, setToastAchievement] = useState<Achievement | null>(null);
+  const [showToast, setShowToast] = useState(false);
+
   // Save detailed stats & check achievements strictly ONCE per match
   useEffect(() => {
     const targetId = userProfile?.id || localStorage.getItem('keyfury_guest_id');
@@ -114,6 +118,13 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
       }).then(({ newAchievements }) => {
         if (newAchievements && newAchievements.length > 0) {
           setUnlockedAchievements(newAchievements);
+          // Show floating transient notification for achievements
+          setToastAchievement(newAchievements[0]);
+          setShowToast(true);
+          const timer = setTimeout(() => {
+            setShowToast(false);
+          }, 4500);
+          return () => clearTimeout(timer);
         }
       });
     }
@@ -139,9 +150,11 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
 
   const handleCopyStatCard = () => {
     soundManager.playClick();
+    const warriorId = formatWarriorId(userProfile?.id || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_guest_id') : ''));
     const statText = [
       `⚔️ KEYFURY TYPING DUEL (keyfury.in) ⚔️`,
       `🏆 ${isWinner ? 'VICTORY' : 'DEFEAT'} vs ${opponentStats.displayName}`,
+      `👤 Warrior: ${playerStats.displayName} (ID: ${warriorId})`,
       `⚡ Speed: ${playerStats.wpm} WPM | Acc: ${playerStats.accuracy}%`,
       `💥 Max Combo: ${playerStats.maxCombo}x | Health: ${playerStats.finalHealth}%`,
       `🎯 Rank: ${getRankTier(finalMmr)} (${finalMmr} MMR)`,
@@ -222,17 +235,55 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
       width: '100%',
       maxWidth: '1180px',
       margin: '0 auto',
-      padding: isMobile ? '12px 12px 48px' : '10px 16px',
+      padding: isMobile ? '10px 12px 32px' : '10px 16px',
       boxSizing: 'border-box',
-      minHeight: isMobile ? 'calc(100vh - 70px)' : 'calc(100vh - 82px)',
+      minHeight: isMobile ? 'calc(100dvh - 64px)' : 'calc(100vh - 82px)',
       height: isMobile ? 'auto' : 'calc(100vh - 82px)',
       maxHeight: isMobile ? 'none' : 'calc(100vh - 82px)',
       display: 'flex',
       flexDirection: 'column',
       justifyContent: isMobile ? 'flex-start' : 'center',
       overflow: isMobile ? 'visible' : 'hidden',
+      position: 'relative',
       animation: 'fadeIn 0.4s ease'
     }}>
+      {/* Floating Transient Achievement Toast Notification */}
+      {showToast && toastAchievement && (
+        <div
+          className="achievement-floating-toast"
+          style={{
+            position: 'fixed',
+            top: 'max(env(safe-area-inset-top, 0px) + 12px, 16px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95))',
+            border: '1.5px solid #38bdf8',
+            boxShadow: '0 8px 30px rgba(56, 189, 248, 0.4), 0 0 1px rgba(255, 255, 255, 0.5)',
+            borderRadius: '14px',
+            padding: '10px 16px',
+            color: '#fff',
+            maxWidth: '90vw',
+            animation: 'toastSlideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
+          }}
+        >
+          <span style={{ fontSize: '1.4rem', lineHeight: 1 }}>{toastAchievement.icon}</span>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Sparkles size={12} color="#38bdf8" />
+              <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Achievement Unlocked!
+              </span>
+            </div>
+            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc' }}>{toastAchievement.title}</span>
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{toastAchievement.description}</span>
+          </div>
+        </div>
+      )}
+
       {/* Main Responsive Dashboard: Single column on mobile, 2-column on desktop */}
       <div style={{
         display: isMobile ? 'flex' : 'grid',
@@ -547,10 +598,10 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
             </div>
           )}
 
-          {/* Unlocked Achievements & Promotion Banner */}
-          {(unlockedAchievements.length > 0 || isPromoted) && (
+          {/* Unlocked Achievements & Promotion Banner (Rendered as static list on desktop, mobile has floating notification toast) */}
+          {!isMobile && (unlockedAchievements.length > 0 || isPromoted) && (
             <div style={{
-              padding: isMobile ? '12px 14px' : '10px 12px',
+              padding: '10px 12px',
               borderRadius: '12px',
               background: isPromoted
                 ? 'linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(236, 72, 153, 0.18))'
@@ -591,22 +642,21 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
           <div style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: isMobile ? '10px' : '8px',
-            margin: isMobile ? '0' : 'auto 0'
+            gap: isMobile ? '8px' : '8px',
+            margin: isMobile ? '4px 0 0' : 'auto 0'
           }}>
             {/* Primary Action: REMATCH */}
-            {/* Rematch Section */}
             {rematchStatus === 'pending' ? (
               <div
                 data-testid="rematch-pending-banner"
                 style={{
                   width: '100%',
-                  padding: isMobile ? '12px 16px' : '10px 14px',
+                  padding: isMobile ? '10px 14px' : '10px 14px',
                   borderRadius: '12px',
                   background: 'rgba(56, 189, 248, 0.15)',
                   border: '1.5px solid var(--accent-cyan)',
                   color: 'var(--accent-cyan)',
-                  fontSize: isMobile ? '0.88rem' : '0.84rem',
+                  fontSize: isMobile ? '0.82rem' : '0.84rem',
                   fontWeight: 800,
                   display: 'flex',
                   alignItems: 'center',
@@ -622,7 +672,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 data-testid="rematch-received-banner"
                 style={{
                   width: '100%',
-                  padding: '12px 14px',
+                  padding: '10px 14px',
                   borderRadius: '12px',
                   background: 'rgba(236, 72, 153, 0.15)',
                   border: '2px solid #ec4899',
@@ -632,8 +682,8 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                   textAlign: 'center'
                 }}
               >
-                <div style={{ color: '#fff', fontWeight: 900, fontSize: '0.90rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <Swords size={17} color="#ec4899" />
+                <div style={{ color: '#fff', fontWeight: 900, fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <Swords size={16} color="#ec4899" />
                   <span>{rematchRequesterName || 'Opponent'} wants to rematch!</span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
@@ -670,12 +720,12 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 data-testid="rematch-dismissed-banner"
                 style={{
                   width: '100%',
-                  padding: '10px 14px',
+                  padding: '8px 12px',
                   borderRadius: '10px',
                   background: 'rgba(239, 68, 68, 0.15)',
                   border: '1px solid rgba(239, 68, 68, 0.35)',
                   color: '#f87171',
-                  fontSize: '0.82rem',
+                  fontSize: '0.80rem',
                   fontWeight: 700,
                   textAlign: 'center'
                 }}
@@ -688,92 +738,157 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 onClick={onPlayAgain}
                 style={{
                   width: '100%',
-                  padding: isMobile ? '14px 18px' : '11px 16px',
-                  fontSize: isMobile ? '1rem' : '0.92rem',
+                  padding: isMobile ? '12px 16px' : '11px 16px',
+                  fontSize: isMobile ? '0.94rem' : '0.92rem',
                   fontWeight: 900,
                   textTransform: 'uppercase',
                   justifyContent: 'center',
                   borderRadius: '12px',
                   background: 'linear-gradient(135deg, #0ea5e9 0%, #38bdf8 50%, #6366f1 100%)',
-                  boxShadow: '0 4px 20px rgba(56, 189, 248, 0.4)'
+                  boxShadow: '0 4px 18px rgba(56, 189, 248, 0.35)'
                 }}
               >
-                <RotateCcw size={17} /> Rematch {!isMobile && <span className="kbd-badge" style={{ background: 'rgba(0, 0, 0, 0.25)', color: '#fff' }}>Enter</span>}
+                <RotateCcw size={16} /> Rematch {!isMobile && <span className="kbd-badge" style={{ background: 'rgba(0, 0, 0, 0.25)', color: '#fff' }}>Enter</span>}
               </button>
             )}
 
-            {/* Result Card Download Button */}
-            <button
-              className="btn-secondary"
-              onClick={handleDownloadStatCard}
-              disabled={isDownloading}
-              style={{
-                width: '100%',
-                padding: isMobile ? '12px 16px' : '10px 14px',
-                fontSize: isMobile ? '0.92rem' : '0.88rem',
-                fontWeight: 800,
-                borderColor: '#38bdf8',
-                color: '#38bdf8',
-                background: 'rgba(56, 189, 248, 0.12)',
-                justifyContent: 'center',
-                borderRadius: '12px',
-                cursor: isDownloading ? 'wait' : 'pointer'
-              }}
-            >
-              <Download size={16} /> {isDownloading ? 'Downloading PNG...' : 'Download Result Card (PNG)'} {!isMobile && <span className="kbd-badge">D</span>}
-            </button>
-
-            {/* Quick Copy Stats Text */}
-            <button
-              className="btn-secondary"
-              onClick={handleCopyStatCard}
-              style={{
-                width: '100%',
-                padding: isMobile ? '11px 16px' : '9px 14px',
-                fontSize: isMobile ? '0.88rem' : '0.84rem',
-                fontWeight: 700,
-                borderColor: copied ? '#34d399' : 'rgba(255, 255, 255, 0.15)',
-                color: copied ? '#34d399' : '#f8fafc',
-                justifyContent: 'center',
-                borderRadius: '12px'
-              }}
-            >
-              {copied ? <Check size={15} color="#34d399" /> : <Copy size={15} />}
-              {copied ? 'Stats Copied to Clipboard!' : 'Copy Match Summary'} {!isMobile && <span className="kbd-badge">C</span>}
-            </button>
-
-            {/* Navigation Group: Lobby & Profile */}
-            <div style={{ display: 'grid', gridTemplateColumns: onViewProfile ? '1fr 1fr' : '1fr', gap: '8px' }}>
-              <button
-                className="btn-secondary"
-                onClick={onReturnToLobby}
-                style={{
-                  padding: isMobile ? '12px' : '9px 12px',
-                  fontSize: isMobile ? '0.88rem' : '0.82rem',
-                  fontWeight: 700,
-                  justifyContent: 'center',
-                  borderRadius: '10px'
-                }}
-              >
-                <Home size={15} /> Lobby {!isMobile && <span className="kbd-badge">Esc</span>}
-              </button>
-
-              {onViewProfile && (
+            {/* Mobile Compact 3-Column Action Bar: [Lobby | Card | Share] */}
+            {isMobile ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
                 <button
                   className="btn-secondary"
-                  onClick={onViewProfile}
+                  onClick={onReturnToLobby}
                   style={{
-                    padding: isMobile ? '12px' : '9px 12px',
-                    fontSize: isMobile ? '0.88rem' : '0.82rem',
-                    fontWeight: 700,
+                    padding: '9px 6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
                     justifyContent: 'center',
-                    borderRadius: '10px'
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
                   }}
                 >
-                  <ShieldCheck size={15} /> Profile
+                  <Home size={14} /> Lobby
                 </button>
-              )}
-            </div>
+
+                <button
+                  className="btn-secondary"
+                  onClick={handleDownloadStatCard}
+                  disabled={isDownloading}
+                  style={{
+                    padding: '9px 6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    borderColor: '#38bdf8',
+                    color: '#38bdf8',
+                    background: 'rgba(56, 189, 248, 0.1)',
+                    justifyContent: 'center',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <Download size={14} /> {isDownloading ? '...' : 'Card'}
+                </button>
+
+                <button
+                  className="btn-secondary"
+                  onClick={handleCopyStatCard}
+                  style={{
+                    padding: '9px 6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    borderColor: copied ? '#34d399' : 'rgba(255, 255, 255, 0.15)',
+                    color: copied ? '#34d399' : '#f8fafc',
+                    justifyContent: 'center',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  {copied ? <Check size={14} color="#34d399" /> : <Copy size={14} />}
+                  {copied ? 'Copied' : 'Share'}
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* Result Card Download Button (Desktop) */}
+                <button
+                  className="btn-secondary"
+                  onClick={handleDownloadStatCard}
+                  disabled={isDownloading}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    fontSize: '0.88rem',
+                    fontWeight: 800,
+                    borderColor: '#38bdf8',
+                    color: '#38bdf8',
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    justifyContent: 'center',
+                    borderRadius: '12px',
+                    cursor: isDownloading ? 'wait' : 'pointer'
+                  }}
+                >
+                  <Download size={16} /> {isDownloading ? 'Downloading PNG...' : 'Download Result Card (PNG)'} <span className="kbd-badge">D</span>
+                </button>
+
+                {/* Quick Copy Stats Text (Desktop) */}
+                <button
+                  className="btn-secondary"
+                  onClick={handleCopyStatCard}
+                  style={{
+                    width: '100%',
+                    padding: '9px 14px',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    borderColor: copied ? '#34d399' : 'rgba(255, 255, 255, 0.15)',
+                    color: copied ? '#34d399' : '#f8fafc',
+                    justifyContent: 'center',
+                    borderRadius: '12px'
+                  }}
+                >
+                  {copied ? <Check size={15} color="#34d399" /> : <Copy size={15} />}
+                  {copied ? 'Stats Copied to Clipboard!' : 'Copy Match Summary'} <span className="kbd-badge">C</span>
+                </button>
+
+                {/* Navigation Group: Lobby & Profile (Desktop) */}
+                <div style={{ display: 'grid', gridTemplateColumns: onViewProfile ? '1fr 1fr' : '1fr', gap: '8px' }}>
+                  <button
+                    className="btn-secondary"
+                    onClick={onReturnToLobby}
+                    style={{
+                      padding: '9px 12px',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      justifyContent: 'center',
+                      borderRadius: '10px'
+                    }}
+                  >
+                    <Home size={15} /> Lobby <span className="kbd-badge">Esc</span>
+                  </button>
+
+                  {onViewProfile && (
+                    <button
+                      className="btn-secondary"
+                      onClick={onViewProfile}
+                      style={{
+                        padding: '9px 12px',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        justifyContent: 'center',
+                        borderRadius: '10px'
+                      }}
+                    >
+                      <ShieldCheck size={15} /> Profile
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

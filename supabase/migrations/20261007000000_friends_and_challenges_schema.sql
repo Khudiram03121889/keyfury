@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS challenge_invites (
   receiver_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   room_code TEXT NOT NULL,
   arena_id TEXT NOT NULL DEFAULT 'cyber_rooftop',
-  character_id TEXT NOT NULL DEFAULT 'shadow_ronin',
+  character_id TEXT NOT NULL DEFAULT 'ironman',
   match_duration INT NOT NULL DEFAULT 60,
   status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'accepted', 'declined', 'expired'
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

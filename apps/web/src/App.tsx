@@ -7,6 +7,7 @@ import { Navbar } from './components/layout/Navbar';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProfileModal } from './components/profile/ProfileModal';
 import { LeaderboardModal } from './components/leaderboard/LeaderboardModal';
+import { isNativeApp } from './lib/isNativeApp';
 
 // Code-split heavy routes & 3D WebGL modules to ensure ultra-fast Landing Page FCP/LCP
 const LobbyPage = lazy(() => import('./pages/LobbyPage'));
@@ -82,23 +83,24 @@ const PageLoadingFallback: React.FC = () => (
 );
 
 export const App: React.FC = () => {
+  const isNative = isNativeApp();
   const [showSplash, setShowSplash] = useState<boolean>(() => !shouldBypassSplashScreen());
   const [guest, setGuest] = useState<GuestProfile | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
-  const [view, setView] = useState<'landing' | 'lobby' | 'match' | 'result'>('landing');
+  const [view, setView] = useState<'landing' | 'lobby' | 'match' | 'result'>(() => isNative ? 'lobby' : 'landing');
   const [room, setRoom] = useState<Room | null>(null);
   const [initialRoomCode, setInitialRoomCode] = useState<string | undefined>(undefined);
   const [matchResult, setMatchResult] = useState<any>(null);
 
   // Modals state
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'link_id'>('login');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [leaderboardModalOpen, setLeaderboardModalOpen] = useState(false);
 
-  const openAuthWithMode = (mode: 'login' | 'register') => {
+  const openAuthWithMode = (mode: 'login' | 'register' | 'link_id') => {
     setAuthModalMode(mode);
     setAuthModalOpen(true);
   };
@@ -154,7 +156,10 @@ export const App: React.FC = () => {
     const viewParam = params.get('view');
     const pathname = window.location.pathname.toLowerCase().replace(/\/$/, '');
 
-    if (roomParam) {
+    if (isNative) {
+      document.documentElement.setAttribute('data-apk', 'true');
+      setView('lobby');
+    } else if (roomParam) {
       setInitialRoomCode(roomParam);
       setView('lobby');
     } else if (pathname === '/ranked' || pathname === '/lobby' || pathname === '/practice' || viewParam === 'ranked' || viewParam === 'lobby' || viewParam === 'practice') {
@@ -167,7 +172,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyfury_stats_updated', handleProfileSync);
       window.removeEventListener('keyfury_profile_updated', handleProfileSync);
     };
-  }, []);
+  }, [isNative]);
 
   useEffect(() => {
     const savedTheme = userProfile?.keycapTheme || localStorage.getItem('keyfury_theme') || 'cyberpunk';
@@ -210,7 +215,11 @@ export const App: React.FC = () => {
       room.leave();
       setRoom(null);
     }
-    setView('landing');
+    if (isNative) {
+      setView('lobby');
+    } else {
+      setView('landing');
+    }
   };
 
   if (showSplash) {
@@ -251,9 +260,18 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-container" style={view === 'match' ? { height: '100vh', overflow: 'hidden' } : (view === 'result' ? { minHeight: '100vh', overflowY: 'auto' } : undefined)}>
-      {/* Top Navbar */}
-      {view !== 'match' && (
+    <div
+      className="app-container"
+      style={
+        isNative
+          ? { height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' }
+          : view === 'match'
+          ? { height: '100vh', overflow: 'hidden' }
+          : (view === 'result' ? { minHeight: '100vh', overflowY: 'auto' } : undefined)
+      }
+    >
+      {/* Top Navbar: Hide in native APK since mobile dashboard has its own HUD */}
+      {view !== 'match' && !isNative && (
         <Navbar
           userProfile={userProfile}
           onOpenLeaderboard={() => setLeaderboardModalOpen(true)}
@@ -266,8 +284,8 @@ export const App: React.FC = () => {
       {/* Main View Content */}
       <div style={{
         flex: 1,
-        height: view === 'match' ? '100vh' : (view === 'result' ? 'calc(100vh - 78px)' : undefined),
-        overflow: (view === 'match' || view === 'result') ? 'hidden' : undefined
+        height: isNative ? '100dvh' : view === 'match' ? '100vh' : (view === 'result' ? 'calc(100vh - 78px)' : undefined),
+        overflow: (isNative || view === 'match' || view === 'result') ? 'hidden' : undefined
       }}>
         <Suspense fallback={<PageLoadingFallback />}>
           {view === 'landing' && (
@@ -321,6 +339,7 @@ export const App: React.FC = () => {
         onClose={() => setProfileModalOpen(false)}
         userProfile={userProfile}
         onProfileUpdated={reloadProfile}
+        onOpenAuth={openAuthWithMode}
       />
 
       <LeaderboardModal

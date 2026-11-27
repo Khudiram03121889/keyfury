@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Search, Crown, RefreshCw, UserPlus, Sparkles } from 'lucide-react';
 import { UserProfile, getGlobalLeaderboard } from '../../lib/supabase';
 import { RankBadge, RankTier, getRankTier } from '../ranked/RankBadge';
+import { formatWarriorId } from '../../lib/warriorId';
 
 interface LeaderboardModalProps {
   isOpen: boolean;
@@ -309,6 +310,18 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                           <div>
                             <div style={{ fontWeight: 800, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '6px' }}>
                               {player.displayName}
+                              <span style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                fontFamily: 'var(--font-mono)',
+                                color: '#38bdf8',
+                                backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                                border: '1px solid rgba(56, 189, 248, 0.25)',
+                                padding: '1px 5px',
+                                borderRadius: '4px'
+                              }}>
+                                {formatWarriorId(player.id)}
+                              </span>
                               {isCurrent && (
                                 <span style={{
                                   backgroundColor: player.isGuest ? '#fbbf24' : '#38bdf8',

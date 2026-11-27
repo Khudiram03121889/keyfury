@@ -206,7 +206,7 @@ describe('Multiplayer Matchmaking & Session Flow (Multiplayer Requirements)', ()
       const guestRoom = await colGuest.joinById(hostRoom.id, {
         profileId: 'guest_user',
         displayName: 'Joining Guest',
-        characterId: 'cyber_valkyrie'
+        characterId: 'captain_america'
       });
 
       await waitForCondition(() => hostRoom.state.players.size === 2);
@@ -226,9 +226,9 @@ describe('Multiplayer Matchmaking & Session Flow (Multiplayer Requirements)', ()
       expect(guestRoom.state.arenaId).toBe('volcanic_caldera');
 
       // Guest CAN select/update their character/avatar
-      guestRoom.send('update_options', { characterId: 'volt_shinobi' });
-      await waitForCondition(() => guestRoom.state.players.get(guestRoom.sessionId)?.characterId === 'volt_shinobi');
-      expect(guestRoom.state.players.get(guestRoom.sessionId)?.characterId).toBe('volt_shinobi');
+      guestRoom.send('update_options', { characterId: 'thor' });
+      await waitForCondition(() => guestRoom.state.players.get(guestRoom.sessionId)?.characterId === 'thor');
+      expect(guestRoom.state.players.get(guestRoom.sessionId)?.characterId).toBe('thor');
 
       await hostRoom.leave();
       await guestRoom.leave();

@@ -4,6 +4,7 @@ import { Users, Link, Copy, Check, ArrowLeft, RefreshCw, AlertCircle, Wifi, Wifi
 import { joinQuickQueue, createChallengeRoom, joinChallengeRoom, startBotDuel, fetchLiveServerStats, fetchLiveMapStats } from '../lib/colyseus';
 import { GuestProfile, UserProfile, getSavedSelectedCharacter, saveSelectedCharacter, getSavedSelectedArena, saveSelectedArena, updateUserProfile } from '../lib/supabase';
 import { soundManager } from '../audio/SoundManager';
+import { formatWarriorId } from '../lib/warriorId';
 import { QueueTimeoutModal } from '../components/matchmaking/QueueTimeoutModal';
 import { CharacterSelectModal } from '../components/character/CharacterSelectModal';
 import { ArenaSelectModal, getCleanArenaName } from '../components/arena/ArenaSelectModal';
@@ -22,6 +23,8 @@ import {
   respondToChallengeInvite,
   sendBrowserNotification
 } from '../lib/friends';
+import { isNativeApp } from '../lib/isNativeApp';
+import { MobileGameDashboard } from '../components/mobile/MobileGameDashboard';
 
 interface LobbyPageProps {
   guest: GuestProfile;
@@ -29,7 +32,7 @@ interface LobbyPageProps {
   initialRoomCode?: string;
   onMatchStart: (room: Room) => void;
   onBackToLanding: () => void;
-  onOpenAuth?: (mode?: 'login' | 'register') => void;
+  onOpenAuth?: (mode?: 'login' | 'register' | 'link_id') => void;
 }
 
 export const LobbyPage: React.FC<LobbyPageProps> = ({
@@ -451,6 +454,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
 
   const attachRoomListeners = (rm: Room) => {
     setRoom(rm);
+    (window as any).__colyseusRoom = rm;
 
     rm.onStateChange((state: any) => {
       if (
@@ -560,6 +564,86 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mode, room, isReady, initiateQuickDuel, toggleReady, handleLeaveQueue, onBackToLanding, isArenaModalOpen, isCharacterModalOpen, showTimeoutModal]);
+
+  const isNative = isNativeApp();
+
+  if (isNative) {
+    return (
+      <>
+        <MobileGameDashboard
+          guest={guest}
+          userProfile={userProfile}
+          selectedCharacter={selectedCharacter}
+          onSelectCharacter={handleCharacterSelect}
+          selectedArena={selectedArena}
+          onSelectArena={handleArenaSelect}
+          onOpenCharacterModal={() => setIsCharacterModalOpen(true)}
+          onOpenArenaModal={() => setIsArenaModalOpen(true)}
+          onOpenAuth={onOpenAuth || (() => {})}
+          onInitiateQuickDuel={initiateQuickDuel}
+          onInitiateBotDuel={initiateBotDuel}
+          onInitiateCreateChallenge={initiateCreateChallenge}
+          onJoinChallenge={handleJoinChallenge}
+          onDirectChallengeFriend={handleDirectChallengeFriend}
+          onAcceptIncomingChallenge={handleAcceptIncomingChallenge}
+          onDeclineIncomingChallenge={handleDeclineIncomingChallenge}
+          mode={mode}
+          room={room}
+          roomCode={roomCode}
+          opponentName={opponentName}
+          queueElapsed={queueElapsed}
+          mmrTolerance={mmrTolerance}
+          isReady={isReady}
+          onToggleReady={toggleReady}
+          onCancelQueue={handleLeaveQueue}
+          serverWarming={serverWarming}
+          errorMsg={errorMsg}
+          liveStats={liveStats}
+          onlineUserIds={onlineUserIds}
+          incomingChallenge={incomingChallenge}
+          mapCounts={mapCounts}
+          onProfileUpdated={() => {
+            window.dispatchEvent(new Event('keyfury_profile_updated'));
+          }}
+        />
+
+        {/* Support modals if opened */}
+        <QueueTimeoutModal
+          isOpen={showTimeoutModal}
+          onClose={handleBackToLobbyFromTimeout}
+          onStartBotDuel={handleStartBotFromTimeout}
+          onRequeue={handleRequeueFromTimeout}
+          onBackToLobby={handleBackToLobbyFromTimeout}
+        />
+        <CharacterSelectModal
+          isOpen={isCharacterModalOpen}
+          onClose={() => {
+            setIsCharacterModalOpen(false);
+            setPendingFight(null);
+          }}
+          selectedCharacterId={selectedCharacter}
+          onSelectCharacter={handleCharacterSelect}
+          isFightLaunchFlow={Boolean(pendingFight)}
+          fightModeLabel={pendingFight?.type === 'quick' ? 'Quick 1v1 Duel' : 'Duel'}
+          onConfirmLaunch={handleConfirmCharacterFight}
+        />
+        <ArenaSelectModal
+          isOpen={isArenaModalOpen}
+          onClose={() => {
+            setIsArenaModalOpen(false);
+            setPendingFight(null);
+          }}
+          selectedArenaId={selectedArena}
+          onSelectArena={handleArenaSelect}
+          onStartFight={handleConfirmArenaFight}
+          isFightLaunchFlow={Boolean(pendingFight)}
+          fightModeLabel={pendingFight?.type === 'quick' ? 'Quick 1v1 Duel' : 'Duel'}
+          isMapLocked={mode === 'challenge' && !isChallengeHost}
+          mapCounts={mapCounts}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="lobby-container">
@@ -674,6 +758,22 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                       GUEST
                     </span>
                   )}
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      fontFamily: 'var(--font-mono)',
+                      color: '#38bdf8',
+                      backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                      border: '1px solid rgba(56, 189, 248, 0.35)',
+                      borderRadius: '6px',
+                      padding: '2px 6px',
+                      letterSpacing: '0.5px'
+                    }}
+                    title="Official 10-character Warrior ID"
+                  >
+                    ID: {formatWarriorId(activeUser.id)}
+                  </span>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '1px' }}>
                   Competitive Typist • {matches} Matches Played
@@ -720,10 +820,10 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
           const activeFighter = getCharacterDefinition(selectedCharacter);
           const portraitSrc = CHARACTER_PORTRAITS[activeFighter.id] || `/assets/characters/${activeFighter.portraitAssetKey}.svg`;
           const ARCHETYPE_ICONS: Record<string, string> = {
-            shadow_ronin: '⚔️',
-            cyber_valkyrie: '🥊',
-            volt_shinobi: '⚡',
-            void_assassin: '🗡️'
+            ironman: '🚀',
+            captain_america: '🛡️',
+            thor: '⚡',
+            hulk: '💥'
           };
           const archetypeIcon = ARCHETYPE_ICONS[activeFighter.id] || '⚔️';
 
@@ -944,8 +1044,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                 type="button"
                 className="glass-panel lobby-mode-box"
                 onClick={initiateQuickDuel}
-                data-testid="start-game-btn"
-                aria-label="Start Game"
+                data-testid="start-quick-duel-btn"
+                aria-label="Quick Duel"
                 style={{
                   cursor: 'pointer',
                   border: '1px solid rgba(56, 189, 248, 0.35)',
@@ -1023,6 +1123,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                 <button
                   type="button"
                   className="btn-primary"
+                  data-testid="start-bot-fight-btn"
                   onClick={() => initiateBotDuel(botDifficulty)}
                   style={{
                     width: '100%',
@@ -1546,7 +1647,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
               </div>
 
               <div style={{ margin: '24px 0' }}>
-                <button className="btn-primary" onClick={toggleReady} style={{ padding: '14px 32px', fontSize: '1.1rem' }}>
+                <button data-testid="ready-up-btn" className="btn-primary" onClick={toggleReady} style={{ padding: '14px 32px', fontSize: '1.1rem' }}>
                   <Swords size={20} /> {isReady ? 'Ready! Starting 3-2-1 Countdown...' : 'Ready Up & Fight Bot!'}
                 </button>
               </div>

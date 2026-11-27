@@ -2,6 +2,7 @@ import React from 'react';
 import { Swords, Trophy, User, LogIn, Swords as RankedIcon, Sparkles, Youtube, Instagram } from 'lucide-react';
 import { UserProfile } from '../../lib/supabase';
 import { RankBadge } from '../ranked/RankBadge';
+import { formatWarriorId } from '../../lib/warriorId';
 
 interface NavbarProps {
   userProfile: UserProfile | null;
@@ -152,6 +153,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="nav-btn-text" style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-main)' }}>
                 {userProfile.displayName}
               </span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 900,
+                  fontFamily: 'var(--font-mono)',
+                  color: '#38bdf8',
+                  backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                  border: '1px solid rgba(56, 189, 248, 0.3)',
+                  borderRadius: '6px',
+                  padding: '1px 5px'
+                }}
+                title="Your 10-character Warrior ID"
+              >
+                {formatWarriorId(userProfile.id)}
+              </span>
             </div>
           </div>
         ) : (
@@ -182,6 +198,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
                 <span className="nav-btn-text" style={{ color: 'var(--text-main)', fontWeight: 800 }}>
                   {userProfile.displayName}
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    fontFamily: 'var(--font-mono)',
+                    color: '#38bdf8',
+                    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                    borderRadius: '6px',
+                    padding: '1px 5px'
+                  }}
+                  title="Your 10-character Warrior ID"
+                >
+                  {formatWarriorId(userProfile.id)}
                 </span>
               </div>
             )}

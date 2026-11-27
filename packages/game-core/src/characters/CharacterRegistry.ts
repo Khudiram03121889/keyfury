@@ -1,161 +1,161 @@
 import { CharacterDefinition, CharacterId } from './CharacterTypes.js';
 
 export const CHARACTER_REGISTRY: Record<CharacterId, CharacterDefinition> = {
-  shadow_ronin: {
-    id: 'shadow_ronin',
-    name: 'Shadow Ronin',
-    codename: 'Kage',
-    title: 'The Azure Blade of Neo-Kyoto',
-    archetype: 'precision_katana',
-    archetypeLabel: 'Precision Katana Striker',
-    tagline: 'Precision strikes cut cleaner than chrome.',
-    lore: 'Exiled blade-master turned neural-link mercenary who channels concentrated azure plasma through cyber-forged katana strikes.',
-    element: 'Azure Plasma',
+  ironman: {
+    id: 'ironman',
+    name: 'Iron Man',
+    codename: 'Mark 85',
+    title: 'Armored Genius of Stark Industries',
+    archetype: 'armored_striker',
+    archetypeLabel: 'Armored Repulsor Striker',
+    tagline: 'Precision nanotech firepower at supersonic speed.',
+    lore: 'Tony Stark enters the arena in the bleeding-edge Mark 85 nanotech armor, channeling concentrated Arc Reactor energy into rapid repulsor blasts and unibeam finishers.',
+    element: 'Arc Repulsor',
     attributes: {
       speed: 9,
+      power: 8,
+      defense: 7,
+      comboMastery: 9
+    },
+    theme: {
+      primaryColor: '#ef4444',
+      secondaryColor: '#f59e0b',
+      accentColor: '#38bdf8',
+      bodyColor: 0x991b1b,
+      gloveColor: 0xf59e0b,
+      eyeColor: 0x38bdf8,
+      glowColor: 'rgba(239, 68, 68, 0.6)',
+      particlePalette: ['#ef4444', '#f59e0b', '#38bdf8', '#fef08a']
+    },
+    gear: {
+      headType: 'mark85_helm',
+      shoulderType: 'nanotech_pauldrons',
+      gauntletType: 'repulsor_gauntlets',
+      accessoryType: 'arc_reactor',
+      waistType: 'nanotech_belt'
+    },
+    signatureMove: 'Unibeam Repulsor Overdrive',
+    signatureQuote: 'I am Iron Man.',
+    portraitAssetKey: 'ironman',
+    avatarIcon: 'Zap'
+  },
+  captain_america: {
+    id: 'captain_america',
+    name: 'Captain America',
+    codename: 'First Avenger',
+    title: 'Super-Soldier Tactical Sentinel',
+    archetype: 'tactical_brawler',
+    archetypeLabel: 'Tactical Shield Brawler',
+    tagline: 'Unbreakable vibranium defense, relentless martial discipline.',
+    lore: 'Steve Rogers commands the battlefield with peak super-soldier agility and his iconic star-spangled vibranium shield, turning every keystroke into a disciplined kinetic strike.',
+    element: 'Vibranium Kinetic',
+    attributes: {
+      speed: 8,
       power: 7,
-      defense: 6,
+      defense: 10,
+      comboMastery: 8
+    },
+    theme: {
+      primaryColor: '#3b82f6',
+      secondaryColor: '#ef4444',
+      accentColor: '#e2e8f0',
+      bodyColor: 0x1e3a8a,
+      gloveColor: 0xb91c1c,
+      eyeColor: 0x60a5fa,
+      glowColor: 'rgba(59, 130, 246, 0.6)',
+      particlePalette: ['#3b82f6', '#ef4444', '#f8fafc', '#93c5fd']
+    },
+    gear: {
+      headType: 'stealth_cowl',
+      shoulderType: 'tactical_pads',
+      gauntletType: 'vibranium_shield',
+      accessoryType: 'star_emblem',
+      waistType: 'utility_belt'
+    },
+    signatureMove: 'Vibranium Shield Ricochet',
+    signatureQuote: 'I can do this all day.',
+    portraitAssetKey: 'captain_america',
+    avatarIcon: 'Shield'
+  },
+  thor: {
+    id: 'thor',
+    name: 'Thor',
+    codename: 'Odinson',
+    title: 'Asgardian God of Thunder',
+    archetype: 'thunder_god',
+    archetypeLabel: 'Asgardian Thunder Striker',
+    tagline: 'Summon the Bifrost storm with every thunderous strike.',
+    lore: 'Wielding the enchanted uru hammer Mjolnir, Thor Odinson channels the raw fury of Asgardian lightning to shatter defenses and overwhelm rivals in storm-charged combos.',
+    element: 'Asgardian Thunder',
+    attributes: {
+      speed: 7,
+      power: 10,
+      defense: 8,
       comboMastery: 8
     },
     theme: {
       primaryColor: '#38bdf8',
-      secondaryColor: '#0284c7',
-      accentColor: '#0ea5e9',
-      bodyColor: 0x0f172a,
-      gloveColor: 0x0284c7,
-      eyeColor: 0x38bdf8,
-      glowColor: 'rgba(56, 189, 248, 0.6)',
-      particlePalette: ['#38bdf8', '#0ea5e9', '#0284c7', '#bae6fd']
+      secondaryColor: '#dc2626',
+      accentColor: '#fde047',
+      bodyColor: 0x1e293b,
+      gloveColor: 0x94a3b8,
+      eyeColor: 0x7dd3fc,
+      glowColor: 'rgba(56, 189, 248, 0.65)',
+      particlePalette: ['#38bdf8', '#7dd3fc', '#fde047', '#e0f2fe']
     },
     gear: {
-      headType: 'kabuto_visor',
-      shoulderType: 'minimal_nanotech',
-      gauntletType: 'plasma_strike',
-      accessoryType: 'flowing_scarf',
-      waistType: 'obi_sash'
+      headType: 'asgardian_helm',
+      shoulderType: 'asgardian_cape',
+      gauntletType: 'mjolnir_hammer',
+      accessoryType: 'thunder_cloak',
+      waistType: 'asgardian_belt'
     },
-    signatureMove: 'Azure Plasma Flash',
-    signatureQuote: 'One stroke. Zero latency.',
-    portraitAssetKey: 'shadow-ronin',
-    avatarIcon: 'Zap'
+    signatureMove: 'Mjolnir Bifrost Thunderstrike',
+    signatureQuote: 'Bring me Thanos!',
+    portraitAssetKey: 'thor',
+    avatarIcon: 'Flame'
   },
-  cyber_valkyrie: {
-    id: 'cyber_valkyrie',
-    name: 'Cyber Valkyrie',
-    codename: 'Freya',
-    title: 'Vanguard Heavy Exo-Brawler',
-    archetype: 'heavy_brawler',
-    archetypeLabel: 'Heavy Exo-Brawler',
-    tagline: 'Unstoppable kinetic force, unbreakable titanium will.',
-    lore: 'Former elite vanguard operative equipped with industrial crimson kinetic gauntlets and reinforced hydraulic exo-armor.',
-    element: 'Crimson Core',
+  hulk: {
+    id: 'hulk',
+    name: 'Hulk',
+    codename: 'Gamma Goliath',
+    title: 'Unstoppable Gamma-Powered Titan',
+    archetype: 'gamma_juggernaut',
+    archetypeLabel: 'Gamma Heavy Juggernaut',
+    tagline: 'Pure seismic gamma force that crushes everything in its path.',
+    lore: 'Fueled by boundless gamma radiation, the Hulk unleashes earth-shattering thunderclaps and devastating heavy slams that shake the entire arena.',
+    element: 'Gamma Radiation',
     attributes: {
-      speed: 5,
+      speed: 6,
       power: 10,
-      defense: 9,
+      defense: 10,
       comboMastery: 6
     },
     theme: {
-      primaryColor: '#ef4444',
-      secondaryColor: '#dc2626',
-      accentColor: '#b91c1c',
-      bodyColor: 0x1e1b4b,
-      gloveColor: 0xdc2626,
-      eyeColor: 0xf87171,
-      glowColor: 'rgba(239, 68, 68, 0.6)',
-      particlePalette: ['#ef4444', '#dc2626', '#b91c1c', '#fecaca']
-    },
-    gear: {
-      headType: 'valkyrie_helm',
-      shoulderType: 'heavy_pauldrons',
-      gauntletType: 'hydraulic_brawler',
-      accessoryType: 'energy_crest',
-      waistType: 'heavy_belt'
-    },
-    signatureMove: 'Crimson Impact Overdrive',
-    signatureQuote: 'Armor up or get shattered.',
-    portraitAssetKey: 'cyber-valkyrie',
-    avatarIcon: 'Shield'
-  },
-  volt_shinobi: {
-    id: 'volt_shinobi',
-    name: 'Volt Shinobi',
-    codename: 'Raijin',
-    title: 'High-Voltage Cyber Infiltrator',
-    archetype: 'lightning_rushdown',
-    archetypeLabel: 'Lightning Rushdown Ninja',
-    tagline: 'Strikes before the thunder even registers.',
-    lore: 'Syndicate covert infiltrator whose cybernetic nervous system discharges overclocked high-voltage electrical arcs on every strike.',
-    element: 'Volt Lightning',
-    attributes: {
-      speed: 10,
-      power: 6,
-      defense: 5,
-      comboMastery: 9
-    },
-    theme: {
-      primaryColor: '#f59e0b',
-      secondaryColor: '#d97706',
-      accentColor: '#fbbf24',
-      bodyColor: 0x18181b,
-      gloveColor: 0xf59e0b,
-      eyeColor: 0xfde047,
-      glowColor: 'rgba(245, 158, 11, 0.6)',
-      particlePalette: ['#f59e0b', '#eab308', '#fde047', '#fef3c7']
-    },
-    gear: {
-      headType: 'shinobi_mask',
-      shoulderType: 'light_mesh',
-      gauntletType: 'lightning_kunai',
-      accessoryType: 'storm_ribbon',
-      waistType: 'shinobi_belt'
-    },
-    signatureMove: 'Thunder Tempest Surge',
-    signatureQuote: 'You cannot block what you cannot track.',
-    portraitAssetKey: 'volt-shinobi',
-    avatarIcon: 'Flame'
-  },
-  void_assassin: {
-    id: 'void_assassin',
-    name: 'Void Assassin',
-    codename: 'Nyx',
-    title: 'Shadow Rift Dimensional Stalker',
-    archetype: 'stealth_assassin',
-    archetypeLabel: 'Shadow Stealth Stalker',
-    tagline: 'Emerging from the dark, fading into silence.',
-    lore: 'Ghost operative from the lower sprawl who harnesses dimensional rift energy to materialize lethal amethyst void daggers from thin air.',
-    element: 'Amethyst Void',
-    attributes: {
-      speed: 8,
-      power: 8,
-      defense: 5,
-      comboMastery: 9
-    },
-    theme: {
-      primaryColor: '#a855f7',
+      primaryColor: '#22c55e',
       secondaryColor: '#7c3aed',
-      accentColor: '#9333ea',
-      bodyColor: 0x09090b,
-      gloveColor: 0x7c3aed,
-      eyeColor: 0xc084fc,
-      glowColor: 'rgba(168, 85, 247, 0.6)',
-      particlePalette: ['#a855f7', '#8b5cf6', '#7c3aed', '#f3e8ff']
+      accentColor: '#86efac',
+      bodyColor: 0x15803d,
+      gloveColor: 0x16a34a,
+      eyeColor: 0x4ade80,
+      glowColor: 'rgba(34, 197, 94, 0.6)',
+      particlePalette: ['#22c55e', '#4ade80', '#86efac', '#a855f7']
     },
     gear: {
-      headType: 'shadow_hood',
-      shoulderType: 'shadow_shroud',
-      gauntletType: 'void_daggers',
-      accessoryType: 'void_cloak',
-      waistType: 'rift_sash'
+      headType: 'gamma_brow',
+      shoulderType: 'gamma_traps',
+      gauntletType: 'gamma_fists',
+      accessoryType: 'gamma_aura',
+      waistType: 'torn_shorts'
     },
-    signatureMove: 'Void Eclipse Execution',
-    signatureQuote: 'Look into the dark. It looks back.',
-    portraitAssetKey: 'void-assassin',
+    signatureMove: 'Gamma Worldbreaker Smash',
+    signatureQuote: 'Hulk smash!',
+    portraitAssetKey: 'hulk',
     avatarIcon: 'Skull'
   }
 };
 
-export const DEFAULT_CHARACTER_ID: CharacterId = 'shadow_ronin';
+export const DEFAULT_CHARACTER_ID: CharacterId = 'ironman';
 
 export function getCharacterDefinition(id?: string | null): CharacterDefinition {
   if (id && Object.prototype.hasOwnProperty.call(CHARACTER_REGISTRY, id)) {

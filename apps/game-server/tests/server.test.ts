@@ -8,7 +8,7 @@ import { Client as ColyseusClient } from 'colyseus.js';
 import http from 'http';
 import { DuelRoom } from '../src/rooms/DuelRoom.js';
 
-function waitForCondition(checkFn: () => boolean, timeoutMs = 3000): Promise<void> {
+function waitForCondition(checkFn: () => boolean, timeoutMs = 5000): Promise<void> {
   return new Promise((resolve, reject) => {
     const startTime = Date.now();
     const interval = setInterval(() => {
@@ -103,7 +103,7 @@ describe('Game Server Integration Tests', () => {
     await room2.leave();
   });
 
-  it('syncs default characterId (shadow_ronin) when not specified', async () => {
+  it('syncs default characterId (ironman) when not specified', async () => {
     const col = new ColyseusClient(SERVER_URL);
     const room = await col.create('duel_room', {
       profileId: 'default-char-user',
@@ -114,7 +114,7 @@ describe('Game Server Integration Tests', () => {
     await waitForCondition(() => room.state.players.size === 1);
     const player = room.state.players.get(room.sessionId);
     expect(player).toBeDefined();
-    expect(player?.characterId).toBe('shadow_ronin');
+    expect(player?.characterId).toBe('ironman');
 
     await room.leave();
   });
@@ -124,24 +124,24 @@ describe('Game Server Integration Tests', () => {
     const col2 = new ColyseusClient(SERVER_URL);
 
     const room1 = await col1.create('duel_room', {
-      profileId: 'p1-shinobi',
-      displayName: 'Shinobi P1',
-      characterId: 'volt_shinobi',
+      profileId: 'p1-thor',
+      displayName: 'Thor P1',
+      characterId: 'thor',
       isChallenge: true
     });
 
     const room2 = await col2.joinById(room1.roomId, {
-      profileId: 'p2-assassin',
-      displayName: 'Assassin P2',
-      characterId: 'void_assassin'
+      profileId: 'p2-hulk',
+      displayName: 'Hulk P2',
+      characterId: 'hulk'
     });
 
     await waitForCondition(() => room1.state.players.size === 2);
     const p1 = room1.state.players.get(room1.sessionId);
     const p2 = room1.state.players.get(room2.sessionId);
 
-    expect(p1?.characterId).toBe('volt_shinobi');
-    expect(p2?.characterId).toBe('void_assassin');
+    expect(p1?.characterId).toBe('thor');
+    expect(p2?.characterId).toBe('hulk');
 
     await room1.leave();
     await room2.leave();
@@ -150,9 +150,9 @@ describe('Game Server Integration Tests', () => {
   it('auto-assigns a distinct characterId for bot opponent avoiding human choice', async () => {
     const col = new ColyseusClient(SERVER_URL);
     const room = await col.create('duel_room', {
-      profileId: 'human-ronin',
-      displayName: 'Ronin Human',
-      characterId: 'shadow_ronin',
+      profileId: 'human-ironman',
+      displayName: 'Iron Man Human',
+      characterId: 'ironman',
       withBot: true
     });
 
@@ -160,10 +160,10 @@ describe('Game Server Integration Tests', () => {
     const human = room.state.players.get(room.sessionId);
     const bot = room.state.players.get('bot-ai-opponent');
 
-    expect(human?.characterId).toBe('shadow_ronin');
+    expect(human?.characterId).toBe('ironman');
     expect(bot).toBeDefined();
     expect(bot?.characterId).toBeDefined();
-    expect(bot?.characterId).not.toBe('shadow_ronin');
+    expect(bot?.characterId).not.toBe('ironman');
 
     await room.leave();
   });
@@ -174,23 +174,23 @@ describe('Game Server Integration Tests', () => {
 
     const room1 = await col1.create('duel_room', {
       profileId: 'mirror-1',
-      displayName: 'Valkyrie 1',
-      characterId: 'cyber_valkyrie',
+      displayName: 'Cap 1',
+      characterId: 'captain_america',
       isChallenge: true
     });
 
     const room2 = await col2.joinById(room1.roomId, {
       profileId: 'mirror-2',
-      displayName: 'Valkyrie 2',
-      characterId: 'cyber_valkyrie'
+      displayName: 'Cap 2',
+      characterId: 'captain_america'
     });
 
     await waitForCondition(() => room1.state.players.size === 2);
     const p1 = room1.state.players.get(room1.sessionId);
     const p2 = room1.state.players.get(room2.sessionId);
 
-    expect(p1?.characterId).toBe('cyber_valkyrie');
-    expect(p2?.characterId).toBe('cyber_valkyrie');
+    expect(p1?.characterId).toBe('captain_america');
+    expect(p2?.characterId).toBe('captain_america');
 
     await room1.leave();
     await room2.leave();
@@ -201,7 +201,7 @@ describe('Game Server Integration Tests', () => {
     const room = await col.create('duel_room', {
       profileId: 'human-test',
       displayName: 'Human Tester',
-      characterId: 'shadow_ronin',
+      characterId: 'ironman',
       withBot: true
     });
 
@@ -221,8 +221,22 @@ describe('Game Server Integration Tests', () => {
     const bot = room.state.players.get('bot-ai-opponent');
     expect(bot?.wordTypedCharCount).toBe(0);
 
-    // Signal intro/countdown complete (skip_intro)
+    // Signal intro/countdown complete (skip_intro) -> must enter 3-2-1 countdown before in_progress
     room.send('skip_intro', {});
+    await waitForCondition(() => room.state.countdownSeconds === 3);
+    expect(room.state.status).toBe('countdown');
+    expect(room.state.inputEnabled).toBe(false);
+
+    // Ensure bot character differs from human character even after live character change
+    const initialBotChar = bot?.characterId;
+    expect(initialBotChar).not.toBe('ironman');
+    if (initialBotChar) {
+      room.send('update_options', { characterId: initialBotChar });
+      await waitForCondition(() => room.state.players.get('bot-ai-opponent')?.characterId !== initialBotChar);
+      expect(room.state.players.get(room.sessionId)?.characterId).toBe(initialBotChar);
+      expect(room.state.players.get('bot-ai-opponent')?.characterId).not.toBe(initialBotChar);
+    }
+
     await waitForCondition(() => room.state.status === 'in_progress');
     expect(room.state.status).toBe('in_progress');
     expect(room.state.inputEnabled).toBe(true);
@@ -261,7 +275,7 @@ describe('Game Server Integration Tests', () => {
     expect(measuredWpm).toBeLessThanOrEqual(62);
 
     await room.leave();
-  });
+  }, 10000);
 
   it('tests exact bot typing speed at 90 WPM within +-2 WPM', async () => {
     const col = new ColyseusClient(SERVER_URL);
@@ -294,7 +308,7 @@ describe('Game Server Integration Tests', () => {
     expect(measuredWpm).toBeLessThanOrEqual(92);
 
     await room.leave();
-  });
+  }, 10000);
 
   it('synchronizes bot difficulty option live during active session without restart', async () => {
     const col = new ColyseusClient(SERVER_URL);
@@ -337,7 +351,7 @@ describe('Game Server Integration Tests', () => {
       const room = await col.create('duel_room', {
         profileId: `human-${arenaId}`,
         displayName: `Hero ${arenaId}`,
-        characterId: 'shadow_ronin',
+        characterId: 'ironman',
         arenaId,
         withBot: true,
         botDifficulty: 'fighter'

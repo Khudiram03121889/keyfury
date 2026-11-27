@@ -2,12 +2,19 @@ import { test, expect } from '@playwright/test';
 
 test('KeyFury 1v1 Human-vs-Human Duel Flow', async ({ page, context }) => {
   // Player A (Host) opens landing & navigates to lobby
-  await page.goto('http://localhost:5173');
-  await page.click('button:has-text("Play a Duel")');
+  await page.goto('http://localhost:5173/?nosplash=1&view=lobby');
   await page.waitForTimeout(500);
 
+  const playBtn = page.locator('[data-testid="start-game-btn"], button:has-text("Enter Arena"), button:has-text("Play 1v1 Duel"), button:has-text("Play a Duel")').first();
+  if (await playBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await playBtn.click();
+    await page.waitForTimeout(500);
+  }
+
   // Player A creates challenge room
-  await page.click('button:has-text("Challenge a Friend")');
+  const challengeBtn = page.locator('button:has-text("Challenge a Friend"), button:has-text("Challenge Friend")').first();
+  await expect(challengeBtn).toBeVisible({ timeout: 10000 });
+  await challengeBtn.click();
   await page.waitForTimeout(1000);
 
   // Extract challenge room link

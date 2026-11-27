@@ -1,14 +1,14 @@
 export type CharacterId =
-  | 'shadow_ronin'
-  | 'cyber_valkyrie'
-  | 'volt_shinobi'
-  | 'void_assassin';
+  | 'ironman'
+  | 'captain_america'
+  | 'thor'
+  | 'hulk';
 
 export type CombatArchetype =
-  | 'precision_katana'
-  | 'heavy_brawler'
-  | 'lightning_rushdown'
-  | 'stealth_assassin';
+  | 'armored_striker'
+  | 'tactical_brawler'
+  | 'thunder_god'
+  | 'gamma_juggernaut';
 
 export interface CharacterAttributes {
   speed: number;       // 1 - 10
@@ -18,22 +18,22 @@ export interface CharacterAttributes {
 }
 
 export interface CharacterVisualTheme {
-  primaryColor: string;      // e.g. '#38bdf8'
-  secondaryColor: string;    // e.g. '#0284c7'
-  accentColor: string;       // e.g. '#0ea5e9'
-  bodyColor: number;         // Hex number for Phaser Graphics (e.g. 0x0f172a)
-  gloveColor: number;        // Hex number for Phaser Graphics (e.g. 0x0284c7)
+  primaryColor: string;      // e.g. '#ef4444'
+  secondaryColor: string;    // e.g. '#f59e0b'
+  accentColor: string;       // e.g. '#38bdf8'
+  bodyColor: number;         // Hex number for Phaser Graphics (e.g. 0x991b1b)
+  gloveColor: number;        // Hex number for Phaser Graphics (e.g. 0xf59e0b)
   eyeColor: number;          // Hex number for Phaser Graphics (e.g. 0x38bdf8)
   glowColor: string;         // CSS glow / particle aura
   particlePalette: string[]; // List of hex color strings for ObjectPool particles
 }
 
 export interface CharacterGearSpec {
-  headType: 'kabuto_visor' | 'valkyrie_helm' | 'shinobi_mask' | 'shadow_hood';
-  shoulderType: 'minimal_nanotech' | 'heavy_pauldrons' | 'light_mesh' | 'shadow_shroud';
-  gauntletType: 'plasma_strike' | 'hydraulic_brawler' | 'lightning_kunai' | 'void_daggers';
-  accessoryType: 'flowing_scarf' | 'energy_crest' | 'storm_ribbon' | 'void_cloak';
-  waistType: 'obi_sash' | 'heavy_belt' | 'shinobi_belt' | 'rift_sash';
+  headType: 'mark85_helm' | 'stealth_cowl' | 'asgardian_helm' | 'gamma_brow';
+  shoulderType: 'nanotech_pauldrons' | 'tactical_pads' | 'asgardian_cape' | 'gamma_traps';
+  gauntletType: 'repulsor_gauntlets' | 'vibranium_shield' | 'mjolnir_hammer' | 'gamma_fists';
+  accessoryType: 'arc_reactor' | 'star_emblem' | 'thunder_cloak' | 'gamma_aura';
+  waistType: 'nanotech_belt' | 'utility_belt' | 'asgardian_belt' | 'torn_shorts';
 }
 
 export interface CharacterDefinition {
@@ -45,7 +45,7 @@ export interface CharacterDefinition {
   archetypeLabel: string;
   tagline: string;
   lore: string;
-  element: 'Azure Plasma' | 'Crimson Core' | 'Volt Lightning' | 'Amethyst Void';
+  element: 'Arc Repulsor' | 'Vibranium Kinetic' | 'Asgardian Thunder' | 'Gamma Radiation';
   attributes: CharacterAttributes;
   theme: CharacterVisualTheme;
   gear: CharacterGearSpec;

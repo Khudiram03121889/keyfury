@@ -35,8 +35,9 @@ test('renders programmatic 1:1 match card for victory and defeat', async ({ page
 
   expect(victoryBase64).toBeTruthy();
   const vImg = victoryBase64.split(';base64,').pop()!;
-  const vPath = path.resolve('C:/Users/Dell/.gemini/antigravity/brain/0b1a83f0-059e-4e0e-a3af-41d606e4627d/sample_card_victory.png');
-  fs.writeFileSync(vPath, vImg, { encoding: 'base64' });
+  const vDir = path.resolve('test-results');
+  fs.mkdirSync(vDir, { recursive: true });
+  fs.writeFileSync(path.join(vDir, 'sample_card_victory.png'), vImg, { encoding: 'base64' });
 
   // 2. Defeat scenario
   const defeatBase64: string = await page.evaluate(async () => {
@@ -63,6 +64,5 @@ test('renders programmatic 1:1 match card for victory and defeat', async ({ page
 
   expect(defeatBase64).toBeTruthy();
   const dImg = defeatBase64.split(';base64,').pop()!;
-  const dPath = path.resolve('C:/Users/Dell/.gemini/antigravity/brain/0b1a83f0-059e-4e0e-a3af-41d606e4627d/sample_card_defeat.png');
-  fs.writeFileSync(dPath, dImg, { encoding: 'base64' });
+  fs.writeFileSync(path.join(vDir, 'sample_card_defeat.png'), dImg, { encoding: 'base64' });
 });

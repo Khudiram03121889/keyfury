@@ -13,6 +13,7 @@ import {
   CombatEventLog,
   MATCH_RULES,
   getAllCharacters,
+  DEFAULT_CHARACTER_ID,
   getRandomArenaId,
   DEFAULT_ARENA_ID,
   type ArenaId
@@ -39,7 +40,7 @@ export class PlayerState extends Schema {
   @type('number') mmr: number = 1000;
   @type('number') level: number = 1;
   @type('number') matchesPlayed: number = 0;
-  @type('string') characterId: string = 'shadow_ronin';
+  @type('string') characterId: string = DEFAULT_CHARACTER_ID;
   @type('boolean') introReady: boolean = false;
 }
 
@@ -219,12 +220,37 @@ export class CombatRoom extends Room<CombatRoomState> {
     console.log(`[CombatRoom] Generated deck for room ${this.roomId} (seed=${this.state.deckSeed}, tier=${difficulty})`);
   }
 
+  private ensureUniqueBotCharacter(humanCharId?: string) {
+    const botPlayer = this.state.players.get('bot-ai-opponent');
+    if (!botPlayer) return;
+
+    let targetHumanChar = humanCharId;
+    if (!targetHumanChar) {
+      this.state.players.forEach((p, sId) => {
+        if (sId !== 'bot-ai-opponent' && p.characterId) {
+          targetHumanChar = p.characterId;
+        }
+      });
+    }
+    const normalizedHuman = (targetHumanChar || DEFAULT_CHARACTER_ID).toLowerCase();
+    const normalizedBot = (botPlayer.characterId || '').toLowerCase();
+
+    if (!normalizedBot || normalizedBot === normalizedHuman) {
+      const available = getAllCharacters().filter((c) => c.id.toLowerCase() !== normalizedHuman);
+      if (available.length > 0) {
+        botPlayer.characterId = available[Math.floor(Math.random() * available.length)].id;
+        console.log(`[CombatRoom] Assigned unique bot character ${botPlayer.characterId} (human=${normalizedHuman}) in room ${this.roomId}`);
+      }
+    }
+  }
+
   private startCountdown() {
+    this.ensureUniqueBotCharacter();
     this.generateRoomDeck();
     this.state.status = 'countdown';
     this.state.inputEnabled = false;
-    // Synchronized countdown window: 8 seconds (matching cinematic entrance & standoff)
-    this.state.countdownSeconds = 8;
+    // Wait for both players to finish or skip the intro before starting the 3-2-1 countdown
+    this.state.countdownSeconds = 0;
     this.introReadyPlayers.clear();
 
     this.state.players.forEach((p) => {
@@ -238,7 +264,6 @@ export class CombatRoom extends Room<CombatRoomState> {
     }
 
     console.log(`[ENTRANCE_START] timestamp=${new Date().toISOString()} map=${this.state.arenaId} room=${this.roomId}`);
-    console.log(`[COUNTDOWN_START] timestamp=${new Date().toISOString()} count=3 room=${this.roomId}`);
     console.log(`[INPUT_CONTROL] disabled=true participant=human timestamp=${new Date().toISOString()} reason=entrance_and_countdown`);
     console.log(`[INPUT_CONTROL] disabled=true participant=bot timestamp=${new Date().toISOString()} reason=entrance_and_countdown`);
 
@@ -246,6 +271,34 @@ export class CombatRoom extends Room<CombatRoomState> {
       clearInterval(this.countdownInterval);
       this.countdownInterval = undefined;
     }
+
+    // Safety fallback (35s) in case a client hangs during the intro before sending skip_intro
+    if (this.botFallbackTimeout) clearTimeout(this.botFallbackTimeout);
+    this.botFallbackTimeout = setTimeout(() => {
+      if (this.state.status === 'countdown' && !this.countdownInterval) {
+        console.log(`[CombatRoom] Intro safety timeout reached in room ${this.roomId}, starting 3-2-1 countdown`);
+        this.beginThreeTwoOneCountdown();
+      }
+    }, 35000);
+  }
+
+  private beginThreeTwoOneCountdown() {
+    if (this.state.status !== 'countdown' || this.countdownInterval) return;
+
+    if (this.botFallbackTimeout) {
+      clearTimeout(this.botFallbackTimeout);
+      this.botFallbackTimeout = undefined;
+    }
+
+    this.state.countdownSeconds = 3;
+    this.state.inputEnabled = false;
+
+    console.log(`[COUNTDOWN_START] timestamp=${new Date().toISOString()} count=3 room=${this.roomId}`);
+    this.broadcast('server_event', {
+      type: 'intro_sync_update',
+      readyPlayers: Array.from(this.introReadyPlayers),
+      waitingForOpponent: false,
+    } as ServerEvent);
 
     this.countdownInterval = setInterval(() => {
       this.state.countdownSeconds--;
@@ -257,17 +310,6 @@ export class CombatRoom extends Room<CombatRoomState> {
         this.startMatch();
       }
     }, 1000);
-
-    // In bot matches, set a safety fallback timeout (30s) in case client disconnects
-    if (this.hasBotOpponent) {
-      if (this.botFallbackTimeout) clearTimeout(this.botFallbackTimeout);
-      this.botFallbackTimeout = setTimeout(() => {
-        if (this.state.status === 'countdown') {
-          console.log(`[CombatRoom] Bot match countdown safety timeout reached in room ${this.roomId}, starting match`);
-          this.startMatch();
-        }
-      }, 30000);
-    }
   }
 
   onJoin(client: Client, options: { profileId?: string; displayName?: string; withBot?: boolean; botDifficulty?: BotDifficulty; mmr?: number; level?: number; matchesPlayed?: number; characterId?: string; arenaId?: string }) {
@@ -283,7 +325,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     const mmr = options.mmr ?? 1000;
     const level = Math.max(1, options.level ?? 1);
     const matchesPlayed = options.matchesPlayed ?? 0;
-    const characterId = options.characterId || 'shadow_ronin';
+    const characterId = options.characterId || DEFAULT_CHARACTER_ID;
 
     // For matchmaking quick duels, enforce map and skill level constraints
     if (this.state.players.size === 1 && !this.state.isChallenge) {
@@ -348,7 +390,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     botPlayer.ready = true;
     botPlayer.mmr = 1000;
 
-    let humanCharId = 'shadow_ronin';
+    let humanCharId: string = DEFAULT_CHARACTER_ID;
     this.state.players.forEach((p, sId) => {
       if (sId !== botSessionId && p.characterId) {
         humanCharId = p.characterId;
@@ -356,10 +398,11 @@ export class CombatRoom extends Room<CombatRoomState> {
     });
 
     const allCharacters = getAllCharacters();
-    const available = allCharacters.filter((c) => c.id !== humanCharId);
+    const normalizedHuman = humanCharId.toLowerCase();
+    const available = allCharacters.filter((c) => c.id.toLowerCase() !== normalizedHuman);
     const botChar = available.length > 0
       ? available[Math.floor(Math.random() * available.length)].id
-      : 'cyber_valkyrie';
+      : (normalizedHuman === 'captain_america' ? 'ironman' : 'captain_america');
 
     botPlayer.characterId = botChar;
 
@@ -591,6 +634,11 @@ export class CombatRoom extends Room<CombatRoomState> {
       if (player) {
         player.characterId = msg.characterId;
         console.log(`[CombatRoom] Player ${client.sessionId} changed character to ${msg.characterId}`);
+
+        // Ensure bot opponent never mirrors the human player's selected character
+        if (client.sessionId !== 'bot-ai-opponent') {
+          this.ensureUniqueBotCharacter(msg.characterId);
+        }
       }
     }
   }
@@ -620,17 +668,10 @@ export class CombatRoom extends Room<CombatRoomState> {
         return;
       }
 
-      console.log(`[CombatRoom] All players ready / intro completed in room ${this.roomId}, starting match immediately`);
-      if (this.countdownInterval) {
-        clearInterval(this.countdownInterval);
-        this.countdownInterval = undefined;
+      if (!this.countdownInterval) {
+        console.log(`[CombatRoom] All players ready / intro completed in room ${this.roomId}, starting 3-2-1 countdown`);
+        this.beginThreeTwoOneCountdown();
       }
-      if (this.botFallbackTimeout) {
-        clearTimeout(this.botFallbackTimeout);
-        this.botFallbackTimeout = undefined;
-      }
-      this.state.countdownSeconds = 0;
-      this.startMatch();
     }
   }
 

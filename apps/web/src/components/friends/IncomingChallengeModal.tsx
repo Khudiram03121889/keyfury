@@ -3,6 +3,7 @@ import { Swords, X, Check, Clock, ShieldAlert } from 'lucide-react';
 import { ChallengeInvite } from '../../lib/friends';
 import { getCleanArenaName } from '../arena/ArenaSelectModal';
 import { getArenaDefinition, ArenaId, DEFAULT_ARENA_ID } from '@keyfury/game-core';
+import { formatWarriorId } from '../../lib/warriorId';
 
 interface IncomingChallengeModalProps {
   invite: ChallengeInvite | null;
@@ -111,11 +112,29 @@ export const IncomingChallengeModal: React.FC<IncomingChallengeModalProps> = ({
             fontSize: '1.6rem',
             fontWeight: 900,
             color: '#ffffff',
-            marginBottom: '12px',
-            textShadow: '0 0 12px rgba(255,255,255,0.3)'
+            marginBottom: '6px',
+            textShadow: '0 0 12px rgba(255,255,255,0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            flexWrap: 'wrap'
           }}
         >
-          {invite.senderName}
+          <span>{invite.senderName}</span>
+          <span
+            style={{
+              fontSize: '0.78rem',
+              fontFamily: 'var(--font-mono)',
+              color: 'var(--accent-cyan)',
+              backgroundColor: 'rgba(56, 189, 248, 0.15)',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+              padding: '2px 8px',
+              borderRadius: '6px'
+            }}
+          >
+            ID: {formatWarriorId(invite.senderId)}
+          </span>
         </h2>
 
         <p style={{ color: '#cbd5e1', fontSize: '0.92rem', marginBottom: '20px' }}>

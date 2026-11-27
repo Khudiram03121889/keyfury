@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Trees, Building2, Flame, Moon, Sparkles, Check, Play, Swords } from 'lucide-react';
+import { X, Trees, Building2, Flame, Moon, Sparkles, Check, Play, Swords, Hammer, Castle, Anchor } from 'lucide-react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {
   ArenaId,
   ArenaDefinition,
@@ -21,6 +22,7 @@ import {
   getCameraTransformForAngle,
 } from '../../render/ThreeCombatArena';
 import { Character3DFighter } from '../../game/character/Character3DController';
+import { buildProceduralArena, isProceduralArena } from '../../render/maps';
 
 export type { CameraAngle, CameraViewOption };
 export { CAMERA_VIEWS, getCameraTransformForAngle };
@@ -45,7 +47,10 @@ const ARENA_ICONS: Record<ArenaId, React.ReactNode> = {
   highland_sanctuary: <Trees size={18} />,
   cyber_rooftop: <Building2 size={18} />,
   volcanic_caldera: <Flame size={18} />,
-  celestial_void: <Moon size={18} />
+  celestial_void: <Moon size={18} />,
+  quarry_3d: <Hammer size={18} />,
+  forgotten_kingdom: <Castle size={18} />,
+  cyber_dockyard: <Anchor size={18} />,
 };
 
 // Global GLTF scene cache to ensure instant arena switching with zero reload lag
@@ -158,14 +163,15 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
 
       // Load 3D Sparring Fighters in Zoomed-in Combat Stance
       const fighterLoader = new GLTFLoader();
-      const p1 = new Character3DFighter('ronin', 'left', fighterLoader);
+      fighterLoader.setMeshoptDecoder(MeshoptDecoder);
+      const p1 = new Character3DFighter('ironman', 'left', fighterLoader);
       p1.baseY = def.fighterFloorY;
       p1.group.position.set(-1.40, def.fighterFloorY, 0);
       p1.setEntranceProgress(1.0);
       scene.add(p1.group);
       p1FighterRef.current = p1;
 
-      const p2 = new Character3DFighter('valkyrie', 'right', fighterLoader);
+      const p2 = new Character3DFighter('captain_america', 'right', fighterLoader);
       p2.baseY = def.fighterFloorY;
       p2.group.position.set(1.40, def.fighterFloorY, 0);
       p2.setEntranceProgress(1.0);
@@ -227,25 +233,34 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
         });
       };
 
-      // Load Arena GLB (or clone from cache)
-      const cached = gltfSceneCache.get(def.glb);
-      if (cached) {
-        const clone = cached.clone(true);
-        calibrateModel(clone);
-        scene.add(clone);
-        arenaModelRef.current = clone;
+      // Load Arena (Procedural or GLB cache)
+      if (isProceduralArena(def.id)) {
+        const proc = buildProceduralArena(def.id, false);
+        if (proc) {
+          scene.add(proc.group);
+          arenaModelRef.current = proc.group;
+        }
       } else {
-        const loader = new GLTFLoader();
-        loader.load(def.glb, (gltf) => {
-          if (destroyed) return;
-          calibrateModel(gltf.scene);
-          gltfSceneCache.set(def.glb, gltf.scene);
-          scene.add(gltf.scene);
-          arenaModelRef.current = gltf.scene;
-        }, undefined, () => {
-          // If GLB loading fails, fallback gracefully
-          setWebglSupported(false);
-        });
+        const cached = gltfSceneCache.get(def.glb);
+        if (cached) {
+          const clone = cached.clone(true);
+          calibrateModel(clone);
+          scene.add(clone);
+          arenaModelRef.current = clone;
+        } else {
+          const loader = new GLTFLoader();
+          loader.setMeshoptDecoder(MeshoptDecoder);
+          loader.load(def.glb, (gltf) => {
+            if (destroyed) return;
+            calibrateModel(gltf.scene);
+            gltfSceneCache.set(def.glb, gltf.scene);
+            scene.add(gltf.scene);
+            arenaModelRef.current = gltf.scene;
+          }, undefined, () => {
+            // If GLB loading fails, fallback gracefully
+            setWebglSupported(false);
+          });
+        }
       }
 
       let lastTime = performance.now();

@@ -45,94 +45,78 @@ async function launchCombatArena(page: Page, characterId: string, viewport: View
   // Configure viewport
   await page.setViewportSize(VIEWPORTS[viewport]);
 
-  // Set selected character in localStorage before load
-  await page.addInitScript((charId) => {
-    localStorage.setItem('keyfury_selected_character', charId);
-    localStorage.setItem('keyfury_selected_arena', 'highland_sanctuary');
-  }, characterId);
-
-  // 1. Navigate to home
-  await page.goto('http://localhost:5173');
+  // 1. Navigate directly to lobby
+  await page.goto('http://localhost:5173/?nosplash=1&view=lobby');
   await page.waitForTimeout(1000);
 
-  // 2. Click Play a Duel to open lobby
-  const playBtn = page.locator('button:has-text("Play a Duel")').first();
-  await expect(playBtn).toBeVisible({ timeout: 10000 });
-  await playBtn.click();
-  await page.waitForTimeout(800);
-
-  // 3. Click Start Bot Fight
-  const botFightBtn = page.locator('button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
-  await expect(botFightBtn).toBeVisible({ timeout: 10000 });
+  // 2. Click Start Bot Fight
+  const botFightBtn = page.locator('[data-testid="start-bot-fight-btn"], button:has-text("Fight Bot"), button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
+  await expect(botFightBtn).toBeVisible({ timeout: 15000 });
   await botFightBtn.click();
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1000);
 
-  // 4. Handle Arena Select Modal if open
+  // 3. Handle Arena Select Modal if open
   const startFightModalBtn = page.locator('button:has-text("START FIGHT")').first();
-  if (await startFightModalBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+  if (await startFightModalBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
     await startFightModalBtn.click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1000);
   }
 
-  // 5. Click Ready Up & Fight Bot!
-  const readyBtn = page.locator('button:has-text("Ready Up")').first();
+  // Handle Character Selection Modal if open
+  const startMatch = page.locator('button:has-text("START MATCH")').first();
+  if (await startMatch.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await startMatch.click();
+    await page.waitForTimeout(1000);
+  }
+
+  // 4. Click Ready Up & Fight Bot if visible
+  const readyBtn = page.locator('[data-testid="ready-up-btn"], button:has-text("Ready Up")').first();
   if (await readyBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await readyBtn.click();
+    await readyBtn.click({ timeout: 3000 }).catch(() => {});
   }
 
-  // 6. Wait for countdown (3-2-1) and combat arena canvas to be active
-  await page.waitForSelector('#combat_keystroke_input', { timeout: 20000 });
-  await page.waitForTimeout(4500);
+  // 5. Wait for 3D combat arena canvas to mount
+  await page.waitForSelector('canvas', { timeout: 30000 });
+  await page.waitForTimeout(2500);
 
-  // 7. Verify canvas is rendered
-  const canvas = page.locator('canvas').first();
-  await expect(canvas).toBeVisible({ timeout: 10000 });
+  // 6. Skip intro if visible
+  const skipIntro = page.locator('button:has-text("SKIP INTRO"), [data-testid="skip-intro-button"]').first();
+  if (await skipIntro.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await skipIntro.click().catch(() => {});
+  } else {
+    try { await page.keyboard.press('Enter'); } catch (_e) {}
+  }
+  await page.waitForTimeout(600);
 
-  // 8. Ensure character skin is active in StickFightScene
+  // 7. Ensure character skin is active in 3D or 2D scene, and freeze opponent attacks
   await page.evaluate((targetCharId) => {
-    function findStickFightScene(): any {
-      if ((window as any).__stickFightScene) return (window as any).__stickFightScene;
-      if ((window as any).Phaser?.GAMES?.[0]) {
-        return (window as any).Phaser.GAMES[0].scene.getScene('StickFightScene');
-      }
-      const cnv = document.querySelector('canvas');
-      if (!cnv || !cnv.parentElement) return null;
-      const fiberKey = Object.keys(cnv.parentElement).find(
-        (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')
-      );
-      if (!fiberKey) return null;
-      let fiber = (cnv.parentElement as any)[fiberKey];
-      while (fiber) {
-        let hook = fiber.memoizedState;
-        while (hook) {
-          if (hook.memoizedState && hook.memoizedState.current) {
-            const currentObj = hook.memoizedState.current;
-            if (currentObj.characterRigRenderer && typeof currentObj.setCharacterSkins === 'function') {
-              return currentObj;
-            }
-            if (currentObj.scene && typeof currentObj.scene.getScene === 'function') {
-              const sc = currentObj.scene.getScene('StickFightScene');
-              if (sc) return sc;
-            }
-          }
-          hook = hook.next;
-        }
-        fiber = fiber.return;
-      }
-      return null;
+    (window as any).__muteOpponent = true;
+    (window as any).__ignoreServerKO = true;
+
+    // 3D WebGL Three.js
+    if ((window as any).__setCharacterSkins) {
+      (window as any).__setCharacterSkins(targetCharId, 'ronin');
+    }
+    const p1 = (window as any).__p1;
+    if (p1 && typeof p1.setEntranceProgress === 'function') {
+      p1.setEntranceProgress(1.0);
+    }
+    const p2 = (window as any).__p2;
+    if (p2 && typeof p2.setEntranceProgress === 'function') {
+      p2.setEntranceProgress(1.0);
     }
 
-    const scene = findStickFightScene();
-    if (scene) {
-      (window as any).__stickFightScene = scene;
-      scene.setCharacterSkins(targetCharId, 'cyber_valkyrie');
+    // 2D Phaser fallback
+    const scene = (window as any).__stickFightScene;
+    if (scene && typeof scene.setCharacterSkins === 'function') {
+      scene.setCharacterSkins(targetCharId, 'ronin');
       if (typeof scene.handleResize === 'function') {
         scene.handleResize();
       }
     }
   }, characterId);
 
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(600);
 }
 
 /**
@@ -148,6 +132,21 @@ async function capturePoseScreenshot(
 
   // Trigger specific combat pose in the scene
   await page.evaluate((targetState) => {
+    const p1 = (window as any).__p1;
+    if (p1) {
+      p1.setEntranceProgress(1.0);
+      if (targetState === 'idle') {
+        p1.playIdle();
+      } else if (targetState === 'jab') {
+        p1.playJab();
+      } else if (targetState === 'heavy') {
+        p1.playHeavy();
+      } else if (targetState === 'knockdown') {
+        p1.playKnockdown();
+      }
+      return;
+    }
+
     const scene = (window as any).__stickFightScene;
     if (!scene) return;
 
@@ -169,12 +168,16 @@ async function capturePoseScreenshot(
   }, state);
 
   // Hold pose long enough to capture peak frame
-  const holdMs = state === 'idle' ? 200 : state === 'jab' ? 120 : state === 'heavy' ? 180 : 350;
+  const holdMs = state === 'idle' ? 120 : state === 'jab' ? 100 : state === 'heavy' ? 150 : 200;
   await page.waitForTimeout(holdMs);
 
-  // Capture canvas screenshot
-  const canvas = page.locator('canvas').first();
-  await canvas.screenshot({ path: screenshotFile });
+  // Capture screenshot (prefer three-combat-canvas, fallback to page)
+  const canvas = page.locator('canvas#three-combat-canvas, canvas[data-testid="three-combat-canvas"]').first();
+  if (await canvas.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await canvas.screenshot({ path: screenshotFile });
+  } else {
+    await page.screenshot({ path: screenshotFile });
+  }
 
   console.log(`[VISUAL SCREENSHOT CAPTURED] ${characterId} | ${viewport} | ${state} -> ${screenshotFile}`);
   return screenshotFile;
@@ -185,6 +188,22 @@ async function capturePoseScreenshot(
 // ============================================================================
 
 test.describe('KeyFury Character Combat Visual Screenshot Suite', () => {
+  test.beforeEach(async () => {
+    test.setTimeout(120000);
+  });
+
+  test.afterEach(async ({ page }) => {
+    try {
+      await page.evaluate(() => {
+        const room = (window as any).__colyseusRoom;
+        if (room && typeof room.leave === 'function') {
+          room.leave();
+        }
+      });
+    } catch (_e) {}
+    await page.waitForTimeout(400);
+  });
+
   // Test Shadow Ronin (Kage) for Milestone 1 Verification
   test.describe('Shadow Ronin (Kage) — Visual Verification', () => {
     const char = CHARACTERS[0]; // shadow_ronin

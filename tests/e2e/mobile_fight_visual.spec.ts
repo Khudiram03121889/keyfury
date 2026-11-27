@@ -14,12 +14,17 @@ test('Mobile Portrait Fight Viewport & Typo Error Test', async ({ page }) => {
   await page.goto('http://localhost:5173');
   await page.waitForTimeout(1000);
 
-  // 2. Click Play a Duel to go to Lobby
-  await page.click('button:has-text("Play a Duel")');
-  await page.waitForTimeout(1000);
+  // 2. Click Play a Duel / Enter Arena to go to Lobby
+  const playBtn = page.locator('[data-testid="start-game-btn"], button:has-text("Enter Arena"), button:has-text("Play 1v1 Duel"), button:has-text("Play a Duel")').first();
+  if (await playBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+    await playBtn.click();
+    await page.waitForTimeout(1000);
+  }
 
   // 3. Start Bot Duel
-  await page.click('button:has-text("Start Bot Fight")');
+  const botFightBtn = page.locator('[data-testid="start-bot-fight-btn"], button:has-text("Fight Bot"), button:has-text("Start Bot Fight"), button:has-text("Practice vs AI Bot")').first();
+  await expect(botFightBtn).toBeVisible({ timeout: 15000 });
+  await botFightBtn.click();
   await page.waitForTimeout(1000);
 
   // Click Ready Up & Fight Bot!

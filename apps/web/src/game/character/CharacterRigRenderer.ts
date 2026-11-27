@@ -355,7 +355,7 @@ export class CharacterRigRenderer {
     transforms: Record<string, LimbSegmentTransform> = {},
     time: number = 0,
     state: FighterState = 'idle',
-    characterId: string = 'shadow_ronin'
+    characterId: string = 'ironman'
   ): void {
     if (!container || !container.list || container.list.length < 20) return;
 
@@ -380,23 +380,19 @@ export class CharacterRigRenderer {
         glowSprite.blendMode = 1;
       }
 
-      // Azure glow color (#00F2FE = 0x00F2FE = 62206) for Shadow Ronin
-      if (characterId === 'shadow_ronin') {
+      // Arc Repulsor cyan glow (#38BDF8) for Iron Man
+      if (characterId === 'ironman') {
         if (typeof glowSprite.setTint === 'function') {
-          glowSprite.setTint(0x00f2fe);
+          glowSprite.setTint(0x38bdf8);
         }
       }
     }
   }
 
   /**
-   * Positions Freya's non-bone armour pieces at their sockets.  The atlas is
-   * deliberately made from complete armour components, so these pieces need a
-   * physical display size rather than being stretched along a near-zero helper
-   * line (for example the pelvis and shoulder plate used to become 5px tall).
-   * Returning true means the caller must not use the generic bone transform.
+   * Positions non-bone armour pieces at their sockets.
    */
-  private placeCyberValkyrieSocketPart(
+  private placeArmoredSocketPart(
     sprite: Phaser.GameObjects.Sprite | any,
     layer: RigBoneKey,
     pose: SkeletonPose,
@@ -568,13 +564,13 @@ export class CharacterRigRenderer {
   }
 
   /**
-   * Draw Freya's arms and legs as high-contrast armour segments at the live
+   * Draw heavy armored arms and legs as high-contrast armour segments at the live
    * IK joints. At the in-game fighter scale, this stays readable where a
    * second set of photo-detail limb slices turns into an indistinct clump.
    * The head/chest/hips remain the high-detail core sprite; these graphics are
    * the genuinely animated limbs for every combat state.
    */
-  private renderCyberValkyrieAnimatedLimbs(
+  private renderHeavyArmoredLimbs(
     scene: Phaser.Scene,
     container: Phaser.GameObjects.Container | any,
     pose: SkeletonPose,
@@ -691,8 +687,8 @@ export class CharacterRigRenderer {
     drawJoint(rear, pose.armL.tip, 6);
   }
 
-  /** Draw a readable helmet, chest and hips between Freya's live limbs. */
-  private renderCyberValkyrieAnimatedCore(
+  /** Draw a readable helmet, chest and hips between the live limbs. */
+  private renderHeavyArmoredCore(
     scene: Phaser.Scene,
     container: Phaser.GameObjects.Container | any,
     pose: SkeletonPose,
@@ -810,7 +806,7 @@ export class CharacterRigRenderer {
   ): void {
     const isLoaded = ModularAtlasManager.isAtlasLoaded(scene, characterId);
 
-    if (!isLoaded || characterId === 'cyber_valkyrie') {
+    if (!isLoaded || characterId === 'hulk') {
       // Hide texture rig sprites when using procedural fallback
       if (container && container.list) {
         for (let i = 0; i < container.list.length; i++) {
@@ -860,14 +856,8 @@ export class CharacterRigRenderer {
     const legL = pose.legL || { joint: { x: -12, y: 35 }, tip: { x: -14, y: 60 } };
     const legR = pose.legR || { joint: { x: 12, y: 35 }, tip: { x: 14, y: 60 } };
 
-    if (characterId === 'cyber_valkyrie') {
-      // Cyber Valkyrie is a fully articulated atlas rig. The individual
-      // armour components follow the live fight skeleton so punches, kicks,
-      // recoil and knockdowns move actual limbs rather than a static body.
+    if (characterId === 'hulk') {
       container.__cyberReferenceBody?.setVisible?.(false);
-      // Do not layer a cropped reference body over the articulated rig. It
-      // slices through the waist and hides limbs; every visible body section
-      // must instead be an independently placed atlas component.
       container.__cyberCoreSprite?.setVisible?.(false);
       container.__cyberRearGraphics?.clear?.();
       container.__cyberFrontGraphics?.clear?.();
@@ -884,10 +874,6 @@ export class CharacterRigRenderer {
       const layer = RIG_Z_INDEX_MATRIX[i];
       const sprite = container.list[i];
       if (!sprite) continue;
-      // Freya's front lower leg is a single shin-and-boot art piece.  Keep
-      // the original frame name for every other character, whose atlas uses
-      // `lead_shin`, so this dedicated part cannot produce cross-character
-      // missing-frame warnings.
       const atlasPart = layer.atlasPart;
 
       let p1 = neck;
@@ -1089,7 +1075,7 @@ export class CharacterRigRenderer {
       let forearmW1 = 7;
       let forearmW2 = 5;
 
-      if (charDef.id === 'cyber_valkyrie') {
+      if (charDef.id === 'hulk') {
         thighW1 = 14;
         thighW2 = 10;
         shinW1 = 10;
@@ -1098,24 +1084,24 @@ export class CharacterRigRenderer {
         armW2 = 9;
         forearmW1 = 9;
         forearmW2 = 7;
-      } else if (charDef.id === 'volt_shinobi') {
+      } else if (charDef.id === 'thor') {
+        thighW1 = 11;
+        thighW2 = 8;
+        shinW1 = 8;
+        shinW2 = 6;
+        armW1 = 9;
+        armW2 = 7;
+        forearmW1 = 7;
+        forearmW2 = 5;
+      } else if (charDef.id === 'captain_america') {
         thighW1 = 10;
-        thighW2 = 7;
-        shinW1 = 7;
-        shinW2 = 5;
-        armW1 = 8;
-        armW2 = 6;
-        forearmW1 = 6;
-        forearmW2 = 4.5;
-      } else if (charDef.id === 'void_assassin') {
-        thighW1 = 10;
-        thighW2 = 7;
-        shinW1 = 7;
-        shinW2 = 4.5;
-        armW1 = 8;
-        armW2 = 5.5;
-        forearmW1 = 5.5;
-        forearmW2 = 4;
+        thighW2 = 7.5;
+        shinW1 = 7.5;
+        shinW2 = 5.5;
+        armW1 = 8.5;
+        armW2 = 6.5;
+        forearmW1 = 6.5;
+        forearmW2 = 5;
       }
 
       // Draw rear limbs (Layer 1 - Behind Torso)
@@ -1287,61 +1273,37 @@ export function drawCharacterHeadgear(
   g.fillStyle(theme.bodyColor, 1);
   g.fillCircle(headX, headY, headRadius);
 
-  // 1. Shadow Ronin (Kage): Sleek Cyber-Kabuto Helmet Silhouette with Faceted Gold Kuwagata Horns & Glowing Azure Visor
-  if (headType === 'kabuto_visor' || charDef.id === 'shadow_ronin') {
-    // Upper Kabuto helmet shell (solid dark silhouette)
+  // 1. Iron Man (Mark 85): Sleek Crimson & Gold Nanotech Helmet with Glowing Cyan Arc Visor
+  if (headType === 'mark85_helm' || charDef.id === 'ironman') {
     g.fillStyle(theme.bodyColor, 1);
     g.beginPath();
     const startAngle = facing > 0 ? Math.PI : 0;
     const endAngle = facing > 0 ? 0 : Math.PI;
-    g.arc(headX, headY - 2, headRadius + 1.5, startAngle, endAngle, facing < 0);
-    g.lineTo(headX + facing * (headRadius + 2), headY + 3);
-    g.lineTo(headX - facing * (headRadius + 5), headY + 6);
+    g.arc(headX, headY - 1, headRadius + 1.5, startAngle, endAngle, facing < 0);
+    g.lineTo(headX + facing * (headRadius + 2), headY + 5);
+    g.lineTo(headX - facing * (headRadius + 3), headY + 6);
     g.closePath();
     g.fillPath();
 
-    // Shikoro neck guard rim in silhouette
-    g.fillStyle(theme.bodyColor, 1);
-    g.beginPath();
-    g.moveTo(headX - facing * (headRadius + 4), headY + 3);
-    g.lineTo(headX - facing * (headRadius + 7), headY + 12);
-    g.lineTo(headX - facing * (headRadius - 2), headY + 10);
-    g.closePath();
-    g.fillPath();
-
-    // Faceted Golden Kuwagata Horns (Maedate crest)
-    const crestBaseX = headX + facing * 4;
-    const crestBaseY = headY - 14;
-
-    g.fillStyle(0xfbbf24, 1);
-    g.beginPath();
-    g.moveTo(crestBaseX, crestBaseY);
-    g.lineTo(crestBaseX + facing * 14, crestBaseY - 16);
-    g.lineTo(crestBaseX + facing * 6, crestBaseY - 10);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(0xd97706, 1);
-    g.beginPath();
-    g.moveTo(crestBaseX - facing * 4, crestBaseY);
-    g.lineTo(crestBaseX - facing * 2, crestBaseY - 13);
-    g.lineTo(crestBaseX - facing * 6, crestBaseY - 8);
-    g.closePath();
-    g.fillPath();
-
-    // Center Maedate Crest Jewel
+    // Gold Faceplate Mask
     g.fillStyle(0xf59e0b, 1);
-    g.fillCircle(crestBaseX, crestBaseY, 3);
+    g.beginPath();
+    g.moveTo(headX + facing * 3, headY - 11);
+    g.lineTo(headX + facing * 14, headY - 4);
+    g.lineTo(headX + facing * 12, headY + 10);
+    g.lineTo(headX + facing * 2, headY + 11);
+    g.closePath();
+    g.fillPath();
 
-    // Glowing Azure Plasma Visor Slit
+    // Glowing Cyan Repulsor Eye Slit
     if (state !== 'knockdown') {
-      const visorX = headX + facing * 5;
+      const visorX = headX + facing * 6;
       const visorY = headY - 2;
 
-      g.lineStyle(3, 0x00e5ff, 1);
+      g.lineStyle(3, 0x38bdf8, 1);
       g.beginPath();
-      g.moveTo(visorX - facing * 2, visorY);
-      g.lineTo(visorX + facing * 9, visorY);
+      g.moveTo(visorX - facing * 1, visorY);
+      g.lineTo(visorX + facing * 8, visorY);
       g.strokePath();
 
       g.fillStyle(0xffffff, 1);
@@ -1349,128 +1311,90 @@ export function drawCharacterHeadgear(
     }
   }
 
-  // 2. Cyber Valkyrie (Freya): Winged Titanium Helm Silhouette with Glowing Crimson Visor
-  else if (headType === 'valkyrie_helm' || charDef.id === 'cyber_valkyrie') {
-    // Base helmet shell
+  // 2. Captain America (First Avenger): Tactical Navy Cowl with Silver 'A' Crest & Wing Accents
+  else if (headType === 'stealth_cowl' || charDef.id === 'captain_america') {
     g.fillStyle(theme.bodyColor, 1);
     g.beginPath();
-    const valkStart = facing > 0 ? Math.PI * 0.85 : Math.PI * 0.15;
-    const valkEnd = facing > 0 ? Math.PI * 0.15 : Math.PI * 0.85;
-    g.arc(headX, headY - 1, headRadius + 2.5, valkStart, valkEnd, facing < 0);
-    g.lineTo(headX + facing * 14, headY + 6);
+    const capStart = facing > 0 ? Math.PI * 0.85 : Math.PI * 0.15;
+    const capEnd = facing > 0 ? Math.PI * 0.15 : Math.PI * 0.85;
+    g.arc(headX, headY - 1, headRadius + 2, capStart, capEnd, facing < 0);
+    g.lineTo(headX + facing * 13, headY + 6);
     g.lineTo(headX - facing * 10, headY + 8);
     g.closePath();
     g.fillPath();
 
-    // Valkyrie Swept Golden Wings Crest
-    const wingX = headX - facing * 3;
-    const wingY = headY - 14;
-
-    g.fillStyle(0xfbbf24, 1);
+    // Silver Wing Crest Accent
+    const wingX = headX - facing * 2;
+    const wingY = headY - 10;
+    g.fillStyle(0xe2e8f0, 1);
     g.beginPath();
     g.moveTo(wingX, wingY);
-    g.lineTo(wingX - facing * 20, wingY - 16);
-    g.lineTo(wingX - facing * 10, wingY - 4);
+    g.lineTo(wingX - facing * 12, wingY - 8);
+    g.lineTo(wingX - facing * 6, wingY + 2);
     g.closePath();
     g.fillPath();
 
-    g.fillStyle(0xf59e0b, 1);
-    g.beginPath();
-    g.moveTo(wingX - facing * 2, wingY + 3);
-    g.lineTo(wingX - facing * 16, wingY - 7);
-    g.lineTo(wingX - facing * 7, wingY + 2);
-    g.closePath();
-    g.fillPath();
-
-    // Center Gold Crest Boss
-    g.fillStyle(0xfef08a, 1);
-    g.fillCircle(wingX + facing * 2, wingY + 2, 2.5);
-
-    // Glowing Crimson HUD Visor Slit
+    // Focused Tactical Visor Eyes
     if (state !== 'knockdown') {
       const visorX = headX + facing * 6;
       const visorY = headY - 1;
-
-      g.lineStyle(3, 0xff1744, 1);
+      g.lineStyle(2.5, 0x60a5fa, 1);
       g.beginPath();
-      g.moveTo(visorX - facing * 3, visorY);
-      g.lineTo(visorX + facing * 8, visorY + 1);
+      g.moveTo(visorX - facing * 2, visorY);
+      g.lineTo(visorX + facing * 7, visorY);
       g.strokePath();
-
-      g.fillStyle(0xffffff, 1);
-      g.fillCircle(visorX + facing * 2, visorY + 0.5, 1.6);
     }
   }
 
-  // 3. Volt Shinobi (Raijin): Aerodynamic Shinobi Mask Silhouette with Gold Forehead Plate & Amber Visor
-  else if (headType === 'shinobi_mask' || charDef.id === 'volt_shinobi') {
-    // Faceted Shinobi Mask Cowl
-    g.fillStyle(theme.bodyColor, 1);
-    g.beginPath();
-    g.moveTo(headX + facing * 15, headY - 2);
-    g.lineTo(headX + facing * 7, headY + 14);
-    g.lineTo(headX - facing * 10, headY + 9);
-    g.lineTo(headX - facing * 13, headY - 4);
-    g.closePath();
-    g.fillPath();
-
-    // Gold Forehead Protector Plate
-    const plateX = headX + facing * 3;
-    const plateY = headY - 11;
+  // 3. Thor (Odinson): Asgardian Crown & Golden Hair Silhouette with Lightning Eyes
+  else if (headType === 'asgardian_helm' || charDef.id === 'thor') {
     g.fillStyle(0xfbbf24, 1);
     g.beginPath();
-    g.moveTo(plateX - facing * 7, plateY - 2);
-    g.lineTo(plateX + facing * 7, plateY - 2);
-    g.lineTo(plateX + facing * 5, plateY + 3);
-    g.lineTo(plateX - facing * 5, plateY + 3);
+    g.moveTo(headX + facing * 12, headY - 6);
+    g.lineTo(headX - facing * 12, headY - 12);
+    g.lineTo(headX - facing * 15, headY + 10);
+    g.lineTo(headX + facing * 6, headY + 8);
     g.closePath();
     g.fillPath();
 
-    // Glowing Golden HUD Visor
+    // Glowing Asgardian Lightning Eyes
     if (state !== 'knockdown') {
-      const visorX = headX + facing * 5;
-      const visorY = headY - 4;
-
-      g.lineStyle(2.5, 0xfde047, 1);
+      const visorX = headX + facing * 6;
+      const visorY = headY - 2;
+      g.lineStyle(2.5, 0x38bdf8, 1);
       g.beginPath();
-      g.moveTo(visorX - facing * 2, visorY + 1);
-      g.lineTo(visorX + facing * 9, visorY + 2);
+      g.moveTo(visorX - facing * 1, visorY);
+      g.lineTo(visorX + facing * 8, visorY);
       g.strokePath();
 
       g.fillStyle(0xffffff, 1);
-      g.fillCircle(visorX + facing * 3.5, visorY + 1.5, 1.4);
+      g.fillCircle(visorX + facing * 3.5, visorY, 1.5);
     }
   }
 
-  // 4. Void Assassin (Nyx): Stealth Shadow Cowl with Glowing Amethyst Dual Slit Eyes
-  else if (headType === 'shadow_hood' || charDef.id === 'void_assassin') {
-    // Volumetric Shadow Hood Cowl Silhouette
-    g.fillStyle(theme.bodyColor, 1);
+  // 4. Hulk (Gamma Goliath): Heavy Gamma Brow Silhouette with Glowing Emerald Eyes
+  else if (headType === 'gamma_brow' || charDef.id === 'hulk') {
+    g.fillStyle(0x14532d, 1);
     g.beginPath();
-    g.moveTo(headX + facing * 2, headY - 20);
-    g.lineTo(headX + facing * 17, headY - 4);
-    g.lineTo(headX + facing * 15, headY + 13);
-    g.lineTo(headX - facing * 17, headY + 11);
-    g.lineTo(headX - facing * 15, headY - 15);
+    g.moveTo(headX + facing * 14, headY - 10);
+    g.lineTo(headX - facing * 14, headY - 14);
+    g.lineTo(headX - facing * 12, headY - 2);
+    g.lineTo(headX + facing * 12, headY - 2);
     g.closePath();
     g.fillPath();
 
-    // Glowing Amethyst Dual Slit Eyes
+    // Glowing Gamma Eyes
     if (state !== 'knockdown') {
       const eyeX = headX + facing * 6;
       const eyeY = headY - 1;
-
-      g.lineStyle(2.5, 0xc084fc, 1);
+      g.lineStyle(2.5, 0x4ade80, 1);
       g.beginPath();
-      g.moveTo(eyeX - facing * 2, eyeY + 1);
-      g.lineTo(eyeX + facing * 3, eyeY - 2);
-      g.moveTo(eyeX + facing * 3, eyeY - 1);
-      g.lineTo(eyeX + facing * 8, eyeY - 3);
+      g.moveTo(eyeX - facing * 1, eyeY);
+      g.lineTo(eyeX + facing * 7, eyeY - 1);
       g.strokePath();
 
       g.fillStyle(0xffffff, 1);
-      g.fillCircle(eyeX + facing * 1, eyeY - 0.5, 1.2);
-      g.fillCircle(eyeX + facing * 5.5, eyeY - 2, 1.0);
+      g.fillCircle(eyeX + facing * 3, eyeY - 0.5, 1.2);
     }
   }
 }
@@ -1508,82 +1432,56 @@ export function drawCharacterPauldronsAndTorso(
   const chestMidY = (neckL.y + neckR.y) / 2 + 10;
 
   // 2. Character Signature Chest Inlay & Pulsing Core
-  if (charDef.id === 'cyber_valkyrie' || shoulderType === 'heavy_pauldrons') {
-    // Pulsing diamond kinetic reactor core
+  if (charDef.id === 'ironman' || shoulderType === 'nanotech_pauldrons') {
+    // Pulsing Arc Reactor Core
     const corePulse = Math.sin(time / 120) * 0.25 + 0.75;
-    g.fillStyle(0xff1744, corePulse);
-    g.beginPath();
-    g.moveTo(chestMidX + facing * 1, chestMidY - 5);
-    g.lineTo(chestMidX + facing * 5, chestMidY);
-    g.lineTo(chestMidX + facing * 1, chestMidY + 5);
-    g.lineTo(chestMidX - facing * 3, chestMidY);
-    g.closePath();
-    g.fillPath();
-
+    g.fillStyle(0x38bdf8, corePulse);
+    g.fillCircle(chestMidX + facing * 1, chestMidY, 4.5);
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(chestMidX + facing * 1, chestMidY, 1.8);
+    g.fillCircle(chestMidX + facing * 1, chestMidY, 2.0);
 
-    // Shoulder flares in silhouette
-    g.fillStyle(theme.bodyColor, 1);
-    g.beginPath();
-    g.moveTo(rShoulder.x - facing * 6, rShoulder.y - 8);
-    g.lineTo(rShoulder.x + facing * 12, rShoulder.y - 6);
-    g.lineTo(rShoulder.x + facing * 10, rShoulder.y + 10);
-    g.lineTo(rShoulder.x - facing * 5, rShoulder.y + 8);
-    g.closePath();
-    g.fillPath();
-  } else if (charDef.id === 'shadow_ronin' || shoulderType === 'minimal_nanotech') {
-    // Cyan Power Circuit Inlay
-    g.lineStyle(1.5, 0x00e5ff, 0.85);
+    // Nanotech Shoulder Pauldrons
+    g.fillStyle(0xf59e0b, 1);
+    g.fillCircle(rShoulder.x + facing * 2, rShoulder.y, 6);
+  } else if (charDef.id === 'captain_america' || shoulderType === 'tactical_pads') {
+    // White Star Chest Emblem
+    g.fillStyle(0xf8fafc, 1);
+    g.fillCircle(chestMidX + facing * 1, chestMidY, 3.5);
+    g.lineStyle(1.5, 0xef4444, 0.9);
     g.beginPath();
     g.moveTo(neckL.x + 2, neckL.y + 7);
     g.lineTo(chestMidX, chestMidY + 2);
     g.lineTo(neckR.x - 2, neckR.y + 7);
     g.strokePath();
 
-    // Sleek Sode shoulder flare in silhouette
     g.fillStyle(theme.bodyColor, 1);
     const rPlateX = facing > 0 ? rShoulder.x - facing * 4 : rShoulder.x - facing * 4 - 10;
     g.fillRect(rPlateX, rShoulder.y - 5, 10, 6);
-  } else if (charDef.id === 'volt_shinobi' || shoulderType === 'light_mesh') {
-    // Central Lightning Battery Core
-    g.fillStyle(0xfde047, 1);
-    g.fillCircle(chestMidX, chestMidY, 3);
-    g.fillStyle(0xffffff, 1);
-    g.fillCircle(chestMidX, chestMidY, 1.2);
+  } else if (charDef.id === 'thor' || shoulderType === 'asgardian_cape') {
+    // Asgardian Armor Discs
+    g.fillStyle(0xcbd5e1, 1);
+    g.fillCircle(chestMidX - facing * 3, chestMidY - 2, 2.8);
+    g.fillCircle(chestMidX + facing * 4, chestMidY - 2, 2.8);
 
-    // Sleek shoulder curves in silhouette
-    g.fillStyle(theme.bodyColor, 1);
+    g.fillStyle(0xdc2626, 1);
     g.fillCircle(rShoulder.x + facing * 2, rShoulder.y, 6);
-  } else if (charDef.id === 'void_assassin' || shoulderType === 'shadow_shroud') {
-    // Pulsing Amethyst Void Rift Sigil
-    const voidPulse = Math.sin(time / 200) * 0.3 + 0.7;
-    g.lineStyle(1.5, 0xa855f7, voidPulse);
+  } else if (charDef.id === 'hulk' || shoulderType === 'gamma_traps') {
+    // Massive Gamma Traps & Chest Pulse
+    const gammaPulse = Math.sin(time / 200) * 0.3 + 0.7;
+    g.lineStyle(1.5, 0x22c55e, gammaPulse);
     g.beginPath();
-    g.moveTo(chestMidX, chestMidY - 7);
-    g.lineTo(chestMidX + facing * 5, chestMidY);
-    g.lineTo(chestMidX, chestMidY + 7);
-    g.lineTo(chestMidX - facing * 5, chestMidY);
-    g.closePath();
+    g.moveTo(neckL.x, neckL.y + 4);
+    g.lineTo(chestMidX, chestMidY + 4);
+    g.lineTo(neckR.x, neckR.y + 4);
     g.strokePath();
 
-    g.fillStyle(0xffffff, 0.9);
-    g.fillCircle(chestMidX, chestMidY, 1.2);
-
-    // Shadow Shroud Mantle Drape in silhouette
     g.fillStyle(theme.bodyColor, 1);
-    g.beginPath();
-    g.moveTo(rShoulder.x - facing * 4, rShoulder.y - 8);
-    g.lineTo(rShoulder.x + facing * 12, rShoulder.y - 2);
-    g.lineTo(rShoulder.x + facing * 8, rShoulder.y + 11);
-    g.lineTo(rShoulder.x, rShoulder.y + 6);
-    g.closePath();
-    g.fillPath();
+    g.fillCircle(rShoulder.x + facing * 2, rShoulder.y, 8);
   }
 }
 
 /**
- * Renders custom strike gauntlets, plasma katana, hydraulic boost fists, lightning kunai, or void daggers.
+ * Renders custom gauntlets, repulsors, Vibranium shield, Mjolnir hammer, or gamma fists.
  */
 export function drawCharacterGauntletsAndWeapons(
   g: Phaser.GameObjects.Graphics,
@@ -1598,157 +1496,59 @@ export function drawCharacterGauntletsAndWeapons(
   const { theme, gear } = charDef;
   const gauntletType = gear.gauntletType;
 
-  // REAR HAND (armL.tip) - Solid Dark Silhouette Hand
+  // REAR HAND (armL.tip)
   g.fillStyle(theme.bodyColor, 1);
   g.fillCircle(armL.tip.x, armL.tip.y, 6);
 
   // LEAD HAND & WEAPONS (armR.tip)
-  if (gauntletType === 'plasma_strike' || charDef.id === 'shadow_ronin') {
-    // Solid Dark Silhouette Hand
+  if (gauntletType === 'repulsor_gauntlets' || charDef.id === 'ironman') {
     g.fillStyle(theme.bodyColor, 1);
-    g.fillCircle(armR.tip.x, armR.tip.y, 6);
-
+    g.fillCircle(armR.tip.x, armR.tip.y, 7);
     if (state !== 'knockdown') {
-      // Calculate blade orientation from forearm IK with stance offset
+      const pulse = Math.sin(time / 80) * 0.3 + 0.7;
+      fxG.fillStyle(0x38bdf8, pulse);
+      fxG.fillCircle(armR.tip.x + facing * 2, armR.tip.y, 4);
+      fxG.fillStyle(0xffffff, 1);
+      fxG.fillCircle(armR.tip.x + facing * 2, armR.tip.y, 1.8);
+    }
+  } else if (gauntletType === 'vibranium_shield' || charDef.id === 'captain_america') {
+    g.fillStyle(theme.bodyColor, 1);
+    g.fillCircle(armR.tip.x, armR.tip.y, 6.5);
+    if (state !== 'knockdown') {
+      // Vibranium Shield on lead/guard arm
+      g.fillStyle(0xb91c1c, 1);
+      g.fillCircle(armL.tip.x, armL.tip.y, 13);
+      g.fillStyle(0xe2e8f0, 1);
+      g.fillCircle(armL.tip.x, armL.tip.y, 9);
+      g.fillStyle(0x1e40af, 1);
+      g.fillCircle(armL.tip.x, armL.tip.y, 5);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillCircle(armL.tip.x, armL.tip.y, 2);
+    }
+  } else if (gauntletType === 'mjolnir_hammer' || charDef.id === 'thor') {
+    g.fillStyle(theme.bodyColor, 1);
+    g.fillCircle(armR.tip.x, armR.tip.y, 6.5);
+    if (state !== 'knockdown') {
       const dx = armR.tip.x - armR.joint.x;
       const dy = armR.tip.y - armR.joint.y;
-      const forearmAngle = Math.atan2(dy, dx);
-      const stanceOffset = state === 'uppercut' ? -0.5 : state === 'heavy' ? 0.4 : state === 'windup' ? -0.35 : 0.12;
-      const bladeAngle = forearmAngle + facing * stanceOffset;
-      const bladeLen = 36;
-      const cosA = Math.cos(bladeAngle);
-      const sinA = Math.sin(bladeAngle);
-      const bladeEndX = armR.tip.x + cosA * bladeLen;
-      const bladeEndY = armR.tip.y + sinA * bladeLen;
-
-      // Tsuka (Katana Hilt Grip) extending backward
-      const hiltLen = 8;
-      const hiltEndX = armR.tip.x - cosA * hiltLen;
-      const hiltEndY = armR.tip.y - sinA * hiltLen;
-
-      // Dark wrapped Tsuka hilt
-      g.lineStyle(2.5, 0x0f172a, 1);
-      g.beginPath();
-      g.moveTo(armR.tip.x, armR.tip.y);
-      g.lineTo(hiltEndX, hiltEndY);
-      g.strokePath();
-
-      // Gold Kashira (pommel) & Tsuba (guard)
-      g.fillStyle(0xfbbf24, 1);
-      g.fillCircle(hiltEndX, hiltEndY, 2);
-
-      // Gold Tsuba disc perpendicular to blade
-      const perpX = -sinA * 4;
-      const perpY = cosA * 4;
-      g.lineStyle(2.5, 0xfbbf24, 1);
-      g.beginPath();
-      g.moveTo(armR.tip.x - perpX, armR.tip.y - perpY);
-      g.lineTo(armR.tip.x + perpX, armR.tip.y + perpY);
-      g.strokePath();
-
-      // Glowing Azure Plasma Blade (Outer cyan aura, inner white hot cutting edge)
-      fxG.lineStyle(4.5, 0x00e5ff, 0.85);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y);
-      fxG.lineTo(bladeEndX, bladeEndY);
-      fxG.strokePath();
-
-      fxG.lineStyle(2, 0xffffff, 1);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y);
-      fxG.lineTo(bladeEndX, bladeEndY);
-      fxG.strokePath();
-
-      // Sharp Kissaki tip flare
-      fxG.fillStyle(0x00e5ff, 0.9);
-      fxG.fillCircle(bladeEndX, bladeEndY, 2);
-      fxG.fillStyle(0xffffff, 1);
-      fxG.fillCircle(bladeEndX, bladeEndY, 1);
+      const angle = Math.atan2(dy, dx);
+      const headX = armR.tip.x + Math.cos(angle) * 14;
+      const headY = armR.tip.y + Math.sin(angle) * 14;
+      g.lineStyle(3, 0x452918, 1);
+      g.lineBetween(armR.tip.x, armR.tip.y, headX, headY);
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(headX - 6, headY - 5, 12, 10);
+      fxG.lineStyle(2, 0x38bdf8, 0.9);
+      fxG.strokeRect(headX - 6, headY - 5, 12, 10);
     }
-  } else if (gauntletType === 'hydraulic_brawler' || charDef.id === 'cyber_valkyrie') {
-    // Solid Dark Brawler Fist in silhouette
+  } else if (gauntletType === 'gamma_fists' || charDef.id === 'hulk') {
     g.fillStyle(theme.bodyColor, 1);
-    g.fillCircle(armR.tip.x, armR.tip.y, 8.5);
-
-    // Glowing Crimson Hydraulic Knuckle Accent
-    g.fillStyle(0xef4444, 1);
-    g.fillCircle(armR.tip.x + facing * 2, armR.tip.y, 3);
-
-    // Pulsating Kinetic Heat Aura
+    g.fillCircle(armR.tip.x, armR.tip.y, 9.5);
+    g.fillCircle(armL.tip.x, armL.tip.y, 9.0);
     if (state !== 'knockdown') {
-      const heatPulse = Math.sin(time / 80) * 0.35 + 0.65;
-      fxG.lineStyle(3.5, 0xff1744, heatPulse);
-      fxG.strokeCircle(armR.tip.x, armR.tip.y, 11);
-      fxG.fillStyle(0xffffff, heatPulse * 0.6);
-      fxG.fillCircle(armR.tip.x + facing * 2, armR.tip.y, 2.5);
-    }
-  } else if (gauntletType === 'lightning_kunai' || charDef.id === 'volt_shinobi') {
-    // Solid Dark Silhouette Hand
-    g.fillStyle(theme.bodyColor, 1);
-    g.fillCircle(armR.tip.x, armR.tip.y, 6);
-
-    if (state !== 'knockdown') {
-      const kunaiLen = 18;
-      const kunaiAngle = state === 'uppercut' ? -Math.PI / 3 : state === 'heavy' ? Math.PI / 4 : 0;
-      const cosK = Math.cos(kunaiAngle);
-      const sinK = Math.sin(kunaiAngle);
-      const kunaiTipX = armR.tip.x + facing * cosK * kunaiLen;
-      const kunaiTipY = armR.tip.y + sinK * kunaiLen;
-
-      // Faceted Cyber Kunai Body
-      g.fillStyle(theme.bodyColor, 1);
-      g.beginPath();
-      g.moveTo(armR.tip.x, armR.tip.y - 3);
-      g.lineTo(kunaiTipX, kunaiTipY);
-      g.lineTo(armR.tip.x, armR.tip.y + 3);
-      g.closePath();
-      g.fillPath();
-
-      // Glowing Amber Edge
-      g.lineStyle(1.5, 0xf59e0b, 1);
-      g.strokePath();
-
-      // Continuous Harmonic Pulse Electric Discharge
-      const sparkPhase = Math.sin(time / 50);
-      const sparkPhase2 = Math.cos(time / 35);
-      if (Math.abs(sparkPhase) > 0.2) {
-        fxG.lineStyle(1.5, 0xfde047, 0.9);
-        fxG.beginPath();
-        fxG.moveTo(kunaiTipX, kunaiTipY);
-        fxG.lineTo(kunaiTipX + facing * 6 * sparkPhase, kunaiTipY + sparkPhase2 * 5);
-        fxG.strokePath();
-      }
-    }
-  } else if (gauntletType === 'void_daggers' || charDef.id === 'void_assassin') {
-    // Solid Dark Silhouette Hand
-    g.fillStyle(theme.bodyColor, 1);
-    g.fillCircle(armR.tip.x, armR.tip.y, 6);
-
-    if (state !== 'knockdown') {
-      const daggerLen = 22;
-      const daggerAngle = state === 'uppercut' ? -Math.PI / 3 : state === 'heavy' ? Math.PI / 4 : -Math.PI / 8;
-      const cosD = Math.cos(daggerAngle);
-      const sinD = Math.sin(daggerAngle);
-      const daggerTipX = armR.tip.x + facing * cosD * daggerLen;
-      const daggerTipY = armR.tip.y + sinD * daggerLen;
-
-      // Glowing Amethyst Void Blade Core
-      fxG.fillStyle(0xa855f7, 0.5);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y + 2);
-      fxG.lineTo(daggerTipX, daggerTipY);
-      fxG.lineTo(armR.tip.x, armR.tip.y - 3);
-      fxG.closePath();
-      fxG.fillPath();
-
-      // Sharp Neon Purple Edge
-      fxG.lineStyle(2, 0xc084fc, 0.95);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y + 1);
-      fxG.lineTo(daggerTipX, daggerTipY);
-      fxG.lineTo(armR.tip.x, armR.tip.y - 2);
-      fxG.closePath();
-      fxG.strokePath();
+      const gammaPulse = Math.sin(time / 90) * 0.3 + 0.7;
+      fxG.lineStyle(3, 0x22c55e, gammaPulse);
+      fxG.strokeCircle(armR.tip.x, armR.tip.y, 11.5);
     }
   }
 }
@@ -1775,117 +1575,50 @@ export function drawCharacterWaistAndScarf(
   g.fillStyle(theme.bodyColor, 1);
   g.fillRect(hipX - 5, hipY - 2.5, 10, 5);
 
-  if (waistType === 'obi_sash' || charDef.id === 'shadow_ronin') {
-    // Gold Buckle Crest
-    g.fillStyle(0xfbbf24, 1);
+  if (waistType === 'nanotech_belt' || charDef.id === 'ironman') {
+    g.fillStyle(0x38bdf8, 1);
     g.fillCircle(hipX, hipY, 2);
-
-    // Dual Sash Knot Tails
-    const obiWave = Math.sin(time / 100) * 4;
-    g.lineStyle(2, 0x00e5ff, 0.9);
-    g.beginPath();
-    g.moveTo(hipX - facing * 3, hipY);
-    g.lineTo(hipX - facing * 12, hipY + 11 + obiWave);
-    g.strokePath();
-  } else if (waistType === 'heavy_belt' || charDef.id === 'cyber_valkyrie') {
-    // Crimson Core Buckle
-    g.fillStyle(0xef4444, 1);
+  } else if (waistType === 'utility_belt' || charDef.id === 'captain_america') {
+    g.fillStyle(0xe2e8f0, 1);
     g.fillCircle(hipX, hipY, 2.5);
-  } else if (waistType === 'shinobi_belt' || charDef.id === 'volt_shinobi') {
-    // Amber Center Buckle
-    g.fillStyle(0xf59e0b, 1);
-    g.fillCircle(hipX, hipY, 2);
-  } else if (waistType === 'rift_sash' || charDef.id === 'void_assassin') {
-    // Amethyst Orb Buckle
-    g.fillStyle(0xc084fc, 1);
+  } else if (waistType === 'asgardian_belt' || charDef.id === 'thor') {
+    g.fillStyle(0xfbbf24, 1);
+    g.fillCircle(hipX, hipY, 2.5);
+  } else if (waistType === 'torn_shorts' || charDef.id === 'hulk') {
+    g.fillStyle(0x22c55e, 1);
     g.fillCircle(hipX, hipY, 2.5);
   }
 
-  // 2. Animated Flowing Headband Scarves / Storm Ribbons / Void Cloaks
+  // 2. Animated Flowing Capes / Energy Trails
   if (state !== 'knockdown') {
     const bandX = headX - facing * 12;
     const bandY = headY - 3;
 
-    if (accessoryType === 'flowing_scarf' || charDef.id === 'shadow_ronin') {
-      // Primary Cyan Ribbon
-      const scarfWave = Math.sin(time / 120) * 6;
-      g.lineStyle(3.5, 0x00e5ff, 0.95);
+    if (accessoryType === 'arc_reactor' || charDef.id === 'ironman') {
+      const jetWave = Math.sin(time / 90) * 4;
+      g.lineStyle(2.5, 0x38bdf8, 0.85);
+      g.beginPath();
+      g.moveTo(bandX, bandY + 4);
+      g.lineTo(bandX - facing * 14, bandY + 8 + jetWave);
+      g.strokePath();
+    } else if (accessoryType === 'thunder_cloak' || charDef.id === 'thor') {
+      const capeWave = Math.sin(time / 120) * 6;
+      g.lineStyle(4, 0xdc2626, 0.95);
       g.beginPath();
       g.moveTo(bandX, bandY);
-      g.lineTo(bandX - facing * 16, bandY + 4 + scarfWave);
-      g.lineTo(bandX - facing * 28, bandY + 12 + scarfWave * 1.6);
+      g.lineTo(bandX - facing * 18, bandY + 8 + capeWave);
+      g.lineTo(bandX - facing * 30, bandY + 20 + capeWave * 1.4);
       g.strokePath();
-
-      // Gold End-Cap Bead (Primary)
-      g.fillStyle(0xfbbf24, 1);
-      g.fillCircle(bandX - facing * 28, bandY + 12 + scarfWave * 1.6, 2.5);
-
-      // Secondary Cyan Ribbon
-      const scarfWave2 = Math.cos(time / 110) * 4;
-      g.lineStyle(2, 0x0ea5e9, 0.8);
-      g.beginPath();
-      g.moveTo(bandX, bandY + 3);
-      g.lineTo(bandX - facing * 12, bandY + 8 + scarfWave2);
-      g.lineTo(bandX - facing * 22, bandY + 18 + scarfWave2 * 1.4);
-      g.strokePath();
-
-      // Gold End-Cap Bead (Secondary)
-      g.fillStyle(0xfbbf24, 1);
-      g.fillCircle(bandX - facing * 22, bandY + 18 + scarfWave2 * 1.4, 2);
-    } else if (accessoryType === 'storm_ribbon' || charDef.id === 'volt_shinobi') {
-      // Dual Glowing Golden / Amber Storm Ribbons with Harmonic Sine Waves
-      const wave1 = Math.sin(time / 80) * 7;
-      const wave2 = Math.cos(time / 70) * 5;
-
-      // Primary Yellow Storm Ribbon
-      g.lineStyle(2.5, 0xfde047, 1);
-      g.beginPath();
-      g.moveTo(bandX, bandY - 2);
-      g.lineTo(bandX - facing * 18, bandY + 2 + wave1);
-      g.lineTo(bandX - facing * 32, bandY + 8 + wave1 * 1.5);
-      g.strokePath();
-
-      // Golden Ribbon Tip
-      g.fillStyle(0xfef08a, 1);
-      g.fillCircle(bandX - facing * 32, bandY + 8 + wave1 * 1.5, 1.8);
-
-      // Secondary Amber Storm Ribbon
-      g.lineStyle(2, 0xf59e0b, 0.9);
-      g.beginPath();
-      g.moveTo(bandX, bandY + 2);
-      g.lineTo(bandX - facing * 14, bandY + 6 + wave2);
-      g.lineTo(bandX - facing * 26, bandY + 14 + wave2 * 1.3);
-      g.strokePath();
-
-      // Amber Ribbon Tip
-      g.fillStyle(0xfbbf24, 1);
-      g.fillCircle(bandX - facing * 26, bandY + 14 + wave2 * 1.3, 1.5);
-    } else if (accessoryType === 'void_cloak' || charDef.id === 'void_assassin') {
-      // Multi-Layered Billowing Void Cloak Trailing Shadow Waves
-      const voidWave = Math.sin(time / 140) * 7;
-
-      // Outer Void Shadow Cape
-      g.lineStyle(4, 0xa855f7, 0.85);
+    } else if (accessoryType === 'gamma_aura' || charDef.id === 'hulk') {
+      const gammaWave = Math.sin(time / 110) * 4;
+      g.lineStyle(2.5, 0x22c55e, 0.75);
       g.beginPath();
       g.moveTo(bandX, bandY);
-      g.lineTo(bandX - facing * 18, bandY + 6 + voidWave);
-      g.lineTo(bandX - facing * 32, bandY + 16 + voidWave * 1.4);
+      g.lineTo(bandX - facing * 12, bandY + 4 + gammaWave);
       g.strokePath();
-
-      // Inner Spectral Void Edge
-      g.lineStyle(1.5, 0xc084fc, 0.7);
-      g.beginPath();
-      g.moveTo(bandX, bandY);
-      g.lineTo(bandX - facing * 18, bandY + 6 + voidWave);
-      g.lineTo(bandX - facing * 32, bandY + 16 + voidWave * 1.4);
-      g.strokePath();
-
-      // Shadow Wisp Node
-      g.fillStyle(0x7c3aed, 0.6);
-      g.fillCircle(bandX - facing * 32, bandY + 16 + voidWave * 1.4, 2.5);
-    } else if (accessoryType === 'energy_crest' || charDef.id === 'cyber_valkyrie') {
+    } else if (accessoryType === 'star_emblem' || charDef.id === 'captain_america') {
       const ventPulse = Math.sin(time / 90) * 3;
-      g.lineStyle(2, 0xef4444, 0.7);
+      g.lineStyle(2, 0x3b82f6, 0.7);
       g.beginPath();
       g.moveTo(bandX, bandY);
       g.lineTo(bandX - facing * 8, bandY - 6 + ventPulse);
@@ -1920,38 +1653,30 @@ export function drawCharacterAttackVFX(
   const accentHex = parseInt(theme.accentColor.replace('#', '0x'), 16);
 
   if (state === 'heavy') {
-    if (charDef.id === 'shadow_ronin') {
-      // 72px Dual-Layer Concentric Azure Plasma Slash Arc
+    if (charDef.id === 'ironman') {
       const startAngle1 = facing > 0 ? -Math.PI / 3 : Math.PI * 2 / 3;
       const endAngle1 = facing > 0 ? Math.PI / 3 : Math.PI * 4 / 3;
-      fxG.lineStyle(6, 0x00e5ff, 0.95);
+      fxG.lineStyle(6, 0x38bdf8, 0.95);
       fxG.beginPath();
       fxG.arc(neckX + facing * 10, neckY, 72, startAngle1, endAngle1, false);
       fxG.strokePath();
 
-      const startAngle2 = facing > 0 ? -Math.PI / 4 : Math.PI * 3 / 4;
-      const endAngle2 = facing > 0 ? Math.PI / 4 : Math.PI * 5 / 4;
       fxG.lineStyle(2.5, 0xffffff, 1);
       fxG.beginPath();
-      fxG.arc(neckX + facing * 10, neckY, 72, startAngle2, endAngle2, false);
+      fxG.arc(neckX + facing * 10, neckY, 72, startAngle1, endAngle1, false);
       fxG.strokePath();
-    } else if (charDef.id === 'cyber_valkyrie') {
-      // 68px Heavy Kinetic Blast Arc & 18px Impact Ring
+    } else if (charDef.id === 'captain_america') {
       const startAngle = facing > 0 ? -Math.PI / 4 : Math.PI / 2;
       const endAngle = facing > 0 ? Math.PI / 2 : Math.PI * 1.25;
-      fxG.lineStyle(7, 0xef4444, 0.95);
+      fxG.lineStyle(7, 0x3b82f6, 0.95);
       fxG.beginPath();
       fxG.arc(neckX + facing * 20, neckY + 10, 68, startAngle, endAngle, false);
       fxG.strokePath();
 
-      // Kinetic Impact Ring at Fist Tip
-      fxG.lineStyle(3, 0xfecaca, 1);
+      fxG.lineStyle(3, 0xf8fafc, 1);
       fxG.strokeCircle(armR.tip.x, armR.tip.y, 18);
-      fxG.fillStyle(0xffffff, 0.8);
-      fxG.fillCircle(armR.tip.x, armR.tip.y, 4);
-    } else if (charDef.id === 'volt_shinobi') {
-      // Zigzagging Electrical Discharge Bolts
-      fxG.lineStyle(4, 0xfde047, 1);
+    } else if (charDef.id === 'thor') {
+      fxG.lineStyle(4, 0x38bdf8, 1);
       fxG.beginPath();
       fxG.moveTo(neckX, neckY - 20);
       fxG.lineTo(neckX + facing * 30, neckY + 10);
@@ -1964,16 +1689,11 @@ export function drawCharacterAttackVFX(
       fxG.lineTo(neckX + facing * 28, neckY + 8);
       fxG.lineTo(armR.tip.x + facing * 18, armR.tip.y + 18);
       fxG.strokePath();
-    } else if (charDef.id === 'void_assassin') {
-      // Dual Concentric Swirling Dimensional Void Rings
-      fxG.lineStyle(5, 0xa855f7, 0.95);
+    } else if (charDef.id === 'hulk') {
+      fxG.lineStyle(5, 0x22c55e, 0.95);
       fxG.strokeCircle(armR.tip.x, armR.tip.y, 24);
-      fxG.lineStyle(2, 0xc084fc, 1);
+      fxG.lineStyle(2, 0x86efac, 1);
       fxG.strokeCircle(armR.tip.x, armR.tip.y, 14);
-      fxG.fillStyle(0x020205, 0.7);
-      fxG.fillCircle(armR.tip.x, armR.tip.y, 8);
-      fxG.fillStyle(0xffffff, 0.9);
-      fxG.fillCircle(armR.tip.x, armR.tip.y, 2);
     } else {
       const startAngle = facing > 0 ? -Math.PI / 4 : Math.PI * 2 / 3;
       const endAngle = facing > 0 ? Math.PI / 3 : Math.PI * 5 / 4;
@@ -1983,121 +1703,35 @@ export function drawCharacterAttackVFX(
       fxG.strokePath();
     }
   } else if (state === 'uppercut') {
-    if (charDef.id === 'shadow_ronin') {
-      // 48px Vertical Rising Plasma Crescent Arc
-      const startAngle = facing > 0 ? -Math.PI * 0.6 : Math.PI * 0.6;
-      const endAngle = facing > 0 ? Math.PI * 0.4 : Math.PI * 1.6;
-      fxG.lineStyle(5, 0x00e5ff, 0.95);
-      fxG.beginPath();
-      fxG.arc(armR.tip.x, armR.tip.y + 25, 48, startAngle, endAngle, false);
-      fxG.strokePath();
-
-      fxG.lineStyle(2, 0xffffff, 1);
-      fxG.beginPath();
-      fxG.arc(armR.tip.x, armR.tip.y + 25, 48, startAngle + (facing > 0 ? 0.2 : -0.2), endAngle - (facing > 0 ? 0.2 : -0.2), false);
-      fxG.strokePath();
-    } else if (charDef.id === 'cyber_valkyrie') {
-      // 6px Thick Vertical Kinetic Piledriver Beam
-      fxG.lineStyle(6, 0xef4444, 0.95);
-      fxG.lineBetween(armR.tip.x, armR.tip.y + 35, armR.tip.x, armR.tip.y - 25);
-      fxG.lineStyle(2, 0xffffff, 1);
-      fxG.lineBetween(armR.tip.x, armR.tip.y + 30, armR.tip.x, armR.tip.y - 20);
-    } else if (charDef.id === 'volt_shinobi') {
-      // Multi-Segment Jagged Lightning Discharge
-      fxG.lineStyle(4, 0xfde047, 1);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y + 35);
-      fxG.lineTo(armR.tip.x - facing * 8, armR.tip.y + 15);
-      fxG.lineTo(armR.tip.x + facing * 6, armR.tip.y - 5);
-      fxG.lineTo(armR.tip.x, armR.tip.y - 25);
-      fxG.strokePath();
-
-      fxG.lineStyle(1.5, 0xffffff, 1);
-      fxG.beginPath();
-      fxG.moveTo(armR.tip.x, armR.tip.y + 30);
-      fxG.lineTo(armR.tip.x - facing * 6, armR.tip.y + 15);
-      fxG.lineTo(armR.tip.x + facing * 4, armR.tip.y - 5);
-      fxG.lineTo(armR.tip.x, armR.tip.y - 20);
-      fxG.strokePath();
-    } else if (charDef.id === 'void_assassin') {
-      // 42px Semi-Circular Amethyst Rift Portal Slash Arc
-      const startAngle = facing > 0 ? -Math.PI / 2 : Math.PI / 2;
-      const endAngle = facing > 0 ? Math.PI / 2 : Math.PI * 1.5;
-      fxG.lineStyle(5, 0xa855f7, 0.95);
-      fxG.beginPath();
-      fxG.arc(armR.tip.x, armR.tip.y + 25, 42, startAngle, endAngle, false);
-      fxG.strokePath();
-
-      fxG.lineStyle(2, 0xc084fc, 1);
-      fxG.beginPath();
-      fxG.arc(armR.tip.x, armR.tip.y + 25, 42, startAngle, endAngle, false);
-      fxG.strokePath();
-    } else {
-      const startAngle = facing > 0 ? -Math.PI / 2 : Math.PI / 2;
-      const endAngle = facing > 0 ? Math.PI / 2 : Math.PI * 1.5;
-      fxG.lineStyle(5, primaryHex, 0.95);
-      fxG.beginPath();
-      fxG.arc(armR.tip.x, armR.tip.y + 30, 45, startAngle, endAngle, false);
-      fxG.strokePath();
-    }
+    const startAngle = facing > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const endAngle = facing > 0 ? Math.PI / 2 : Math.PI * 1.5;
+    fxG.lineStyle(5, primaryHex, 0.95);
+    fxG.beginPath();
+    fxG.arc(armR.tip.x, armR.tip.y + 25, 45, startAngle, endAngle, false);
+    fxG.strokePath();
+    fxG.lineStyle(2, 0xffffff, 1);
+    fxG.beginPath();
+    fxG.arc(armR.tip.x, armR.tip.y + 25, 45, startAngle, endAngle, false);
+    fxG.strokePath();
   } else if (state === 'jump_kick') {
-    // Linear Elemental Propulsion Streak Connecting Hip to Boot Tip
     fxG.lineStyle(5, primaryHex, 0.95);
     fxG.beginPath();
     fxG.lineBetween(hipX, hipY, legR.tip.x + facing * 24, legR.tip.y);
     fxG.strokePath();
-
-    if (charDef.id === 'shadow_ronin') {
-      fxG.lineStyle(2, 0x00e5ff, 1);
-      fxG.lineBetween(hipX, hipY, legR.tip.x + facing * 24, legR.tip.y);
-    } else if (charDef.id === 'cyber_valkyrie') {
-      fxG.lineStyle(2.5, 0xff1744, 1);
-      fxG.lineBetween(hipX, hipY, legR.tip.x + facing * 24, legR.tip.y);
-      fxG.fillStyle(0xffffff, 0.9);
-      fxG.fillCircle(legR.tip.x + facing * 24, legR.tip.y, 3);
-    } else if (charDef.id === 'volt_shinobi') {
-      fxG.lineStyle(2, 0xfde047, 1);
-      fxG.beginPath();
-      fxG.moveTo(hipX, hipY);
-      fxG.lineTo((hipX + legR.tip.x) / 2 + facing * 5, (hipY + legR.tip.y) / 2 - 8);
-      fxG.lineTo(legR.tip.x + facing * 24, legR.tip.y);
-      fxG.strokePath();
-    } else if (charDef.id === 'void_assassin') {
-      fxG.lineStyle(2, 0xc084fc, 1);
-      fxG.lineBetween(hipX, hipY, legR.tip.x + facing * 24, legR.tip.y);
-    }
+    fxG.lineStyle(2, accentHex, 1);
+    fxG.lineBetween(hipX, hipY, legR.tip.x + facing * 24, legR.tip.y);
   } else if (state === 'kick') {
-    // 45px Mid-Level Roundhouse Sweep Arc
     const startAngle = facing > 0 ? -Math.PI / 3 : Math.PI * 2 / 3;
     const endAngle = facing > 0 ? Math.PI / 3 : Math.PI * 4 / 3;
     fxG.lineStyle(4, accentHex, 0.9);
     fxG.beginPath();
     fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
     fxG.strokePath();
-
-    if (charDef.id === 'shadow_ronin') {
-      fxG.lineStyle(1.5, 0x00e5ff, 1);
-      fxG.beginPath();
-      fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
-      fxG.strokePath();
-    } else if (charDef.id === 'cyber_valkyrie') {
-      fxG.lineStyle(2, 0xff1744, 1);
-      fxG.beginPath();
-      fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
-      fxG.strokePath();
-    } else if (charDef.id === 'volt_shinobi') {
-      fxG.lineStyle(1.5, 0xfde047, 1);
-      fxG.beginPath();
-      fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
-      fxG.strokePath();
-    } else if (charDef.id === 'void_assassin') {
-      fxG.lineStyle(1.5, 0xc084fc, 1);
-      fxG.beginPath();
-      fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
-      fxG.strokePath();
-    }
+    fxG.lineStyle(1.5, primaryHex, 1);
+    fxG.beginPath();
+    fxG.arc(hipX + facing * 5, hipY - 5, 45, startAngle, endAngle, false);
+    fxG.strokePath();
   } else if (state === 'jab') {
-    // Straight Piercing Beam / Thrust Line
     fxG.lineStyle(3, primaryHex, 0.85);
     fxG.lineBetween(armR.joint.x, armR.joint.y, armR.tip.x + facing * 12, armR.tip.y);
     fxG.lineStyle(1.5, 0xffffff, 0.95);

@@ -37,6 +37,7 @@ export const MatchPage: React.FC<MatchPageProps> = ({
   // 3D Cinematic Entrance & Countdown Synchronization
   const [isIntroComplete, setIsIntroComplete] = useState<boolean>(() => !is3DMode);
   const [isWaitingForOpponent, setIsWaitingForOpponent] = useState<boolean>(false);
+  const [fightFlash, setFightFlash] = useState<'FIGHT!' | null>(null);
 
   useEffect(() => {
     console.log(`[ENTRANCE_START] Client entrance started: map=${matchState?.arenaId || (room as any)?.metadata?.arenaId || getSavedSelectedArena() || 'cyber_rooftop'} timestamp=${new Date().toISOString()}`);
@@ -56,6 +57,10 @@ export const MatchPage: React.FC<MatchPageProps> = ({
         }
       } catch (_e) {}
     }
+  }, [room]);
+
+  useEffect(() => {
+    (window as any).__colyseusRoom = room;
   }, [room]);
 
   const [matchState, setMatchState] = useState<any>(() => room?.state || null);
@@ -205,28 +210,34 @@ export const MatchPage: React.FC<MatchPageProps> = ({
     }
   };
 
-const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string } => {
-  let p1CharId = 'shadow_ronin';
-  let p2CharId = 'cyber_valkyrie';
+const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string; p2CharId: string } => {
+  let p1CharId = 'ironman';
+  let p2CharId = 'captain_america';
 
-  if (!state?.players) return { p1CharId, p2CharId };
+  if (state?.players) {
+    if (typeof state.players.forEach === 'function') {
+      state.players.forEach((p: any) => {
+        if (p?.side === 'left' && p?.characterId) {
+          p1CharId = p.characterId;
+        } else if (p?.side === 'right' && p?.characterId) {
+          p2CharId = p.characterId;
+        }
+      });
+    } else if (typeof state.players === 'object') {
+      Object.values(state.players).forEach((p: any) => {
+        if (p?.side === 'left' && p?.characterId) {
+          p1CharId = p.characterId;
+        } else if (p?.side === 'right' && p?.characterId) {
+          p2CharId = p.characterId;
+        }
+      });
+    }
+  }
 
-  if (typeof state.players.forEach === 'function') {
-    state.players.forEach((p: any) => {
-      if (p?.side === 'left' && p?.characterId) {
-        p1CharId = p.characterId;
-      } else if (p?.side === 'right' && p?.characterId) {
-        p2CharId = p.characterId;
-      }
-    });
-  } else if (typeof state.players === 'object') {
-    Object.values(state.players).forEach((p: any) => {
-      if (p?.side === 'left' && p?.characterId) {
-        p1CharId = p.characterId;
-      } else if (p?.side === 'right' && p?.characterId) {
-        p2CharId = p.characterId;
-      }
-    });
+  // In bot mode, guarantee the bot's rendered character never mirrors the player's character
+  if (isBot && p2CharId === p1CharId) {
+    const fallbackOrder = ['captain_america', 'thor', 'hulk', 'ironman'];
+    p2CharId = fallbackOrder.find((id) => id !== p1CharId) || 'thor';
   }
 
   return { p1CharId, p2CharId };
@@ -237,7 +248,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
     if (room?.state) {
       setMatchState(room.state);
       if (sceneRef.current) {
-        const { p1CharId, p2CharId } = getPlayerCharacterIds(room.state);
+        const { p1CharId, p2CharId } = getPlayerCharacterIds(room.state, isBotMode);
         sceneRef.current?.setCharacterSkins(p1CharId, p2CharId);
       }
       if (room.state.words && Array.isArray(Array.from(room.state.words))) {
@@ -264,14 +275,16 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
         setIsWaitingForOpponent(false);
       }
 
-      const { p1CharId, p2CharId } = getPlayerCharacterIds(state);
+      const { p1CharId, p2CharId } = getPlayerCharacterIds(state, isBotMode);
       if (sceneRef.current) {
         sceneRef.current?.setCharacterSkins(p1CharId, p2CharId);
       }
 
-      // Play round start bell on transition to in_progress
+      // Play round start bell & flash FIGHT! on transition to in_progress
       if (prevStatusRef.current !== 'in_progress' && state.status === 'in_progress') {
         soundManager.playRoundStart();
+        setFightFlash('FIGHT!');
+        setTimeout(() => setFightFlash(null), 650);
       }
       prevStatusRef.current = state.status;
 
@@ -294,6 +307,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
       }
 
       if ((state.status === 'completed' || state.status === 'forfeit') && !isMatchEndedRef.current) {
+        if ((window as any).__ignoreServerKO) return;
         isMatchEndedRef.current = true;
         setCompletedState(state);
 
@@ -377,9 +391,14 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
         const finisherTier = event.finisherTier || (event.newCombo && event.newCombo >= 8 ? 'overdrive' : (event.newCombo && event.newCombo >= 5 ? 'weapon_finisher' : (event.newCombo && event.newCombo >= 3 ? 'power_strike' : 'none')));
         const isFinisher = finisherTier !== 'none';
         const isHeavyAttack = isWeaponAttack || isFinisher || attackKind === 'kick' || attackKind === 'heavy' || (attackKind as string) === 'uppercut';
-        const tier = isWeaponAttack || finisherTier === 'weapon_finisher' || finisherTier === 'overdrive'
-          ? 'weapon'
-          : (attackKind === 'kick' ? 'kick' : (attackKind === 'heavy' || finisherTier === 'power_strike' || (attackKind as string) === 'uppercut' ? 'heavy' : 'jab'));
+        const tier: 'jab' | 'kick' | 'heavy' | 'weapon' =
+          attackKind === 'weapon'
+            ? 'weapon'
+            : attackKind === 'heavy'
+            ? 'heavy'
+            : attackKind === 'kick'
+            ? 'kick'
+            : 'jab';
 
         // Play punchy impact sound on word completion
         soundManager.playHit(isHeavyAttack);
@@ -397,11 +416,34 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
           soundSynth.playComboHit(event.newCombo);
         }
 
+        const attackerCharId = senderPlayer?.characterId || '';
         if (isHeavyAttack && finisherTier === 'none' && !isWeaponAttack) {
-          soundSynth.playHeavyImpact(attackKind === 'heavy');
+          if (attackerCharId === 'captain_america' && attackKind === 'heavy') {
+            soundSynth.playVibraniumShieldClang();
+          } else if (attackerCharId === 'thor' && attackKind === 'heavy') {
+            soundSynth.playThunderStrike();
+          } else if (attackerCharId === 'ironman' && attackKind === 'heavy') {
+            soundSynth.playUnibeamLaser();
+          } else {
+            soundSynth.playHeavyImpact(attackKind === 'heavy');
+          }
+        } else if (attackerCharId === 'captain_america' && (isWeaponAttack || attackKind === 'heavy')) {
+          soundSynth.playVibraniumShieldClang();
+        } else if (attackerCharId === 'thor') {
+          if (isWeaponAttack || attackKind === 'heavy') {
+            soundSynth.playThunderStrike();
+          } else {
+            soundSynth.playElectricDischarge();
+          }
+        } else if (attackerCharId === 'ironman') {
+          if (isWeaponAttack || attackKind === 'heavy') {
+            soundSynth.playUnibeamLaser();
+          } else {
+            soundSynth.playRepulsorBlast();
+          }
         }
 
-        if (event.damage && event.damage >= 25 && finisherTier === 'none') {
+        if (event.damage && event.damage >= 6 && finisherTier === 'none') {
           soundSynth.playCriticalHit();
         }
 
@@ -409,7 +451,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
         threeArenaRef.current?.triggerAttack(side, tier, event.damage, event.newCombo);
         threeArenaRef.current?.triggerHit(side === 'left' ? 'right' : 'left', isHeavyAttack ? 'heavy' : 'light');
 
-        if (isHeavyAttack || (event.damage && event.damage >= 25)) {
+        if (isHeavyAttack || (event.damage && event.damage >= 6)) {
           const shake = finisherTier === 'overdrive' ? 0.35 : (finisherTier === 'weapon_finisher' || isWeaponAttack ? 0.32 : (tier === 'heavy' || finisherTier === 'power_strike' ? 0.24 : 0.20));
           threeArenaRef.current?.triggerScreenShake?.(shake);
         }
@@ -447,6 +489,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
           setCurrentBotDifficulty((event as any).botDifficulty);
         }
       } else if (event.type === 'match_end') {
+        if ((window as any).__ignoreServerKO) return;
         matchEndPayloadRef.current = event;
         if (event.summary) {
           setCompletedState((prev: any) => ({ ...(prev || {}), ...event.summary }));
@@ -492,7 +535,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
     game.events.once('ready', () => {
       const sc = game.scene.getScene('StickFightScene') as StickFightScene;
       sceneRef.current = sc;
-      const { p1CharId, p2CharId } = getPlayerCharacterIds(room?.state || matchStateRef.current);
+      const { p1CharId, p2CharId } = getPlayerCharacterIds(room?.state || matchStateRef.current, isBotMode);
       sc.setCharacterSkins(p1CharId, p2CharId);
       const rawArenaId = (room?.state as any)?.arenaId || (room as any)?.metadata?.arenaId || matchStateRef.current?.arenaId || getSavedSelectedArena();
       if (rawArenaId) {
@@ -808,9 +851,20 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
 
   const currentWord = wordsList[activeWordIndex] || (room.state?.status === 'in_progress' ? '...' : '');
 
-  const leftHealth = leftPlayer?.health ?? 100;
-  const rightHealth = rightPlayer?.health ?? 100;
+  const leftHealth = leftPlayer?.health ?? 200;
+  const rightHealth = rightPlayer?.health ?? 200;
   const currentArenaDef = getArenaDefinition(matchState?.arenaId || (room as any)?.metadata?.arenaId || getSavedSelectedArena() || 'highland_sanctuary');
+
+  const isCombatInputReady =
+    matchState?.status === 'in_progress' &&
+    matchState?.inputEnabled !== false &&
+    (!is3DMode || isIntroComplete) &&
+    !isWaitingForOpponent;
+
+  const countdownDisplay: '3' | '2' | '1' | 'FIGHT!' | null =
+    matchState?.status === 'countdown' && typeof countdown === 'number' && countdown > 0 && countdown <= 3
+      ? (String(countdown) as '3' | '2' | '1')
+      : fightFlash;
 
   return (
     <div style={{
@@ -831,14 +885,14 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
         ref={mainBoxRef}
         tabIndex={-1}
         onTouchStart={() => {
-          if (!is3DMode || isIntroComplete) typingInputRef.current?.focus({ preventScroll: true });
+          if (isCombatInputReady) typingInputRef.current?.focus({ preventScroll: true });
         }}
         onClick={() => {
-          if (!is3DMode || isIntroComplete) typingInputRef.current?.focus({ preventScroll: true });
+          if (isCombatInputReady) typingInputRef.current?.focus({ preventScroll: true });
         }}
         onMouseDown={(event) => {
           event.preventDefault();
-          if (!is3DMode || isIntroComplete) typingInputRef.current?.focus({ preventScroll: true });
+          if (isCombatInputReady) typingInputRef.current?.focus({ preventScroll: true });
         }}
         style={{
           position: 'relative',
@@ -867,9 +921,10 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
               ref={threeArenaRef}
               arenaId={matchState?.arenaId || (room as any)?.metadata?.arenaId || getSavedSelectedArena() || 'cyber_rooftop'}
               initialCameraAngle="front"
-              p1CharId={getPlayerCharacterIds(matchState || room?.state).p1CharId}
-              p2CharId={getPlayerCharacterIds(matchState || room?.state).p2CharId}
+              p1CharId={getPlayerCharacterIds(matchState || room?.state, isBotMode).p1CharId}
+              p2CharId={getPlayerCharacterIds(matchState || room?.state, isBotMode).p2CharId}
               isBotMatch={isBotMode}
+              countdownValue={countdownDisplay}
               onIntroComplete={handleIntroComplete}
               currentWord={currentWord}
               typedCharIndex={typedCharIndex}
@@ -888,7 +943,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
           type="text"
           name="combat_keystroke_input"
           id="combat_keystroke_input"
-          disabled={(is3DMode && !isIntroComplete) || isWaitingForOpponent}
+          disabled={!isCombatInputReady}
           inputMode="text"
           autoCapitalize="off"
           autoCorrect="off"
@@ -916,7 +971,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
             color: 'transparent',
             outline: 'none',
             cursor: 'default',
-            pointerEvents: ((is3DMode && !isIntroComplete) || isWaitingForOpponent) ? 'none' : 'auto',
+            pointerEvents: isCombatInputReady ? 'auto' : 'none',
             zIndex: 1
           }}
         />
@@ -1335,12 +1390,12 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
           <div
             id="active-typing-banner"
             data-testid="typing-deck"
-            aria-disabled={is3DMode && !isIntroComplete}
+            aria-disabled={!isCombatInputReady}
             onTouchStart={() => {
-              if (!is3DMode || isIntroComplete) typingInputRef.current?.focus();
+              if (isCombatInputReady) typingInputRef.current?.focus();
             }}
             onClick={() => {
-              if (!is3DMode || isIntroComplete) typingInputRef.current?.focus();
+              if (isCombatInputReady) typingInputRef.current?.focus();
             }}
             style={{
               position: 'absolute',
@@ -1359,8 +1414,8 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
               padding: isPortrait ? '0 4px' : '0 8px',
               boxSizing: 'border-box',
               flexShrink: 0,
-              opacity: is3DMode && !isIntroComplete ? 0.35 : 1,
-              pointerEvents: is3DMode && !isIntroComplete ? 'none' : 'auto',
+              opacity: isCombatInputReady ? 1 : 0.35,
+              pointerEvents: isCombatInputReady ? 'auto' : 'none',
               transition: 'opacity 0.25s ease, transform 0.2s ease'
             }}
           >
@@ -1496,7 +1551,7 @@ const getPlayerCharacterIds = (state: any): { p1CharId: string; p2CharId: string
         )}
 
         {/* --- IN-ARENA STATS DASHBOARD OVERLAY --- */}
-        {showStatsOverlay && (
+        {showStatsOverlay && !(window as any).__ignoreServerKO && (
           <div style={{
             position: 'absolute', inset: 0,
             background: 'rgba(7, 15, 28, 0.88)', backdropFilter: 'blur(12px)',

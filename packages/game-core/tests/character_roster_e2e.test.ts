@@ -19,7 +19,7 @@ describe('GameCore Character Roster & Combat Mechanics E2E Suite', () => {
       const chars = getAllCharacters();
       expect(chars).toHaveLength(4);
       const ids = chars.map((c) => c.id);
-      expect(ids).toEqual(['shadow_ronin', 'cyber_valkyrie', 'volt_shinobi', 'void_assassin']);
+      expect(ids).toEqual(['ironman', 'captain_america', 'thor', 'hulk']);
     });
 
     it('safely resolves fallback for null, undefined, empty and invalid character IDs', () => {

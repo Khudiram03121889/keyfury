@@ -31,6 +31,7 @@ import {
 } from '../../lib/friends';
 import { RankBadge } from '../ranked/RankBadge';
 import { soundManager } from '../../audio/SoundManager';
+import { formatWarriorId } from '../../lib/warriorId';
 
 interface FriendsColumnProps {
   currentUserId: string;
@@ -105,7 +106,8 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
   // Copy User ID
   const handleCopyId = () => {
     soundManager.playClick();
-    navigator.clipboard.writeText(currentUserId);
+    const warriorCode = formatWarriorId(currentUserId);
+    navigator.clipboard.writeText(warriorCode);
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 2000);
   };
@@ -223,7 +225,7 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
       <div
         style={{
           backgroundColor: 'rgba(10, 16, 30, 0.7)',
-          border: '1px solid rgba(56, 189, 248, 0.2)',
+          border: '1px solid rgba(56, 189, 248, 0.25)',
           borderRadius: '12px',
           padding: '10px 12px'
         }}
@@ -255,16 +257,23 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
         <div
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: '0.76rem',
-            color: '#e2e8f0',
+            fontSize: '0.85rem',
+            fontWeight: 800,
+            color: 'var(--accent-cyan)',
+            letterSpacing: '0.5px',
             wordBreak: 'break-all',
             userSelect: 'all',
-            backgroundColor: 'rgba(0, 0, 0, 0.3)',
-            padding: '4px 8px',
-            borderRadius: '6px'
+            backgroundColor: 'rgba(0, 0, 0, 0.4)',
+            padding: '6px 10px',
+            borderRadius: '6px',
+            border: '1px solid rgba(56, 189, 248, 0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between'
           }}
         >
-          {currentUserId}
+          <span>{formatWarriorId(currentUserId)}</span>
+          <span style={{ fontSize: '0.65rem', color: '#94a3b8', fontWeight: 600 }}>10-CHAR CODE</span>
         </div>
       </div>
 
@@ -486,6 +495,19 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
                       >
                         {friend.displayName}
                       </span>
+                      <span
+                        style={{
+                          fontSize: '0.65rem',
+                          fontFamily: 'var(--font-mono)',
+                          fontWeight: 700,
+                          color: 'var(--accent-cyan)',
+                          backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                          padding: '1px 5px',
+                          borderRadius: '4px'
+                        }}
+                      >
+                        {formatWarriorId(friend.id)}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#94a3b8' }}>
                       <span style={{ color: friend.isOnline ? '#34d399' : '#64748b', fontWeight: 700 }}>
@@ -571,8 +593,21 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
                   }}
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-heading)' }}>
-                      {req.displayName}
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-heading)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span>{req.displayName}</span>
+                      <span
+                        style={{
+                          fontSize: '0.65rem',
+                          fontFamily: 'var(--font-mono)',
+                          fontWeight: 700,
+                          color: 'var(--accent-cyan)',
+                          backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                          padding: '1px 5px',
+                          borderRadius: '4px'
+                        }}
+                      >
+                        {formatWarriorId(req.id)}
+                      </span>
                     </div>
                     <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
                       {req.mmr || 1000} MMR
@@ -624,8 +659,22 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
                     marginBottom: '4px'
                   }}
                 >
-                  <div style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
-                    {req.displayName} <span style={{ color: '#fbbf24', fontSize: '0.68rem' }}>(Pending)</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: '#cbd5e1' }}>
+                    <span>{req.displayName}</span>
+                    <span
+                      style={{
+                        fontSize: '0.65rem',
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 700,
+                        color: 'var(--accent-cyan)',
+                        backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                        padding: '1px 5px',
+                        borderRadius: '4px'
+                      }}
+                    >
+                      {formatWarriorId(req.id)}
+                    </span>
+                    <span style={{ color: '#fbbf24', fontSize: '0.68rem' }}>(Pending)</span>
                   </div>
                   <button
                     type="button"
@@ -656,7 +705,7 @@ export const FriendsColumn: React.FC<FriendsColumnProps> = ({
             </label>
             <input
               type="text"
-              placeholder="Paste Player ID or display name"
+              placeholder="e.g. KF92263640 or display name"
               value={targetQuery}
               onChange={(e) => setTargetQuery(e.target.value)}
               style={{

@@ -24,10 +24,10 @@ export interface CharacterSelectModalProps {
 }
 
 const ARCHETYPE_ICONS: Record<CharacterId, string> = {
-  shadow_ronin: '⚔️',
-  cyber_valkyrie: '🥊',
-  volt_shinobi: '⚡',
-  void_assassin: '🗡️'
+  ironman: '🚀',
+  captain_america: '🛡️',
+  thor: '⚡',
+  hulk: '💥'
 };
 
 export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
@@ -129,14 +129,14 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
     setActiveStriking(true);
 
     // Trigger procedural audio synthesis based on character
-    if (focusedId === 'cyber_valkyrie') {
+    if (focusedId === 'hulk') {
       soundSynth.playHeavyImpact(true);
-    } else if (focusedId === 'shadow_ronin') {
+    } else if (focusedId === 'ironman') {
       soundSynth.playCriticalHit();
-    } else if (focusedId === 'volt_shinobi') {
+    } else if (focusedId === 'thor') {
       soundSynth.playCriticalHit();
       soundSynth.playComboHit(6);
-    } else if (focusedId === 'void_assassin') {
+    } else if (focusedId === 'captain_america') {
       soundSynth.playCriticalHit();
       soundSynth.playHeavyImpact(false);
     } else {
@@ -153,9 +153,9 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
 
       const palette = focusedChar.theme.particlePalette.length > 0
         ? focusedChar.theme.particlePalette
-        : ['#38bdf8', '#0ea5e9', '#0284c7'];
+        : ['#ef4444', '#f59e0b', '#38bdf8'];
 
-      const particleCount = focusedId === 'cyber_valkyrie' ? 24 : 16;
+      const particleCount = focusedId === 'hulk' ? 24 : 16;
 
       for (let i = 0; i < particleCount; i++) {
         const p = ParticlePool.acquire();
@@ -166,7 +166,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
         p.velocity.x = Math.cos(angle) * speed;
         p.velocity.y = Math.sin(angle) * speed - (Math.random() * 2);
         p.color = palette[i % palette.length];
-        p.size = focusedId === 'cyber_valkyrie' ? 3 + (i % 3) : 2.5;
+        p.size = focusedId === 'hulk' ? 3 + (i % 3) : 2.5;
         p.lifetimeMs = 380;
         p.currentAgeMs = 0;
         p.active = true;

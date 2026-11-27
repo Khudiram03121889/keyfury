@@ -70,7 +70,7 @@ export interface CharacterAtlasMetadata {
   characterId: CharacterId | string;
   /** Atlas format version, e.g. "1.0.0" */
   version: string;
-  /** Relative asset URL or path to atlas image (e.g. "/assets/characters/shadow_ronin/atlas.png") */
+  /** Relative asset URL or path to atlas image (e.g. "/assets/characters/ironman/atlas.png") */
   image: string;
   /** Total texture dimensions */
   dimensions?: {
@@ -98,10 +98,10 @@ export interface MetadataValidationResult {
 }
 
 const KNOWN_FIGHTER_IDS: CharacterId[] = [
-  'shadow_ronin',
-  'cyber_valkyrie',
-  'volt_shinobi',
-  'void_assassin'
+  'ironman',
+  'captain_america',
+  'thor',
+  'hulk'
 ];
 
 export class ModularAtlasManager {
@@ -111,7 +111,7 @@ export class ModularAtlasManager {
 
   /**
    * Resolves the standard texture key for Phaser's TextureManager.
-   * e.g. "char_atlas_shadow_ronin"
+   * e.g. "char_atlas_ironman"
    */
   public static getTextureKey(characterId: string): string {
     return `char_atlas_${characterId}`;
@@ -119,7 +119,7 @@ export class ModularAtlasManager {
 
   /**
    * Resolves the standard JSON cache key.
-   * e.g. "char_atlas_json_shadow_ronin"
+   * e.g. "char_atlas_json_ironman"
    */
   public static getJsonKey(characterId: string): string {
     return `char_atlas_json_${characterId}`;

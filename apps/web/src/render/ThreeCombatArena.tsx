@@ -1,14 +1,28 @@
 import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Character3DFighter, CharacterId, CHARACTER_PROFILES, resolveCharacterId } from '../game/character/Character3DController';
 import { getSavedSelectedCameraAngle, saveSelectedCameraAngle } from '../lib/supabase';
 import { KeyFury3DThunderScene } from '../components/splash/KeyFury3DThunderScene';
+import { soundSynth } from '../game/audio/SoundSynth';
+import { buildProceduralArena, isProceduralArena, type ProceduralStageInstance } from './maps';
 
-export type ArenaId = 'cyber_rooftop' | 'celestial_void' | 'volcanic_caldera' | 'highland_sanctuary';
+export type ArenaId =
+  | 'cyber_rooftop'
+  | 'celestial_void'
+  | 'volcanic_caldera'
+  | 'highland_sanctuary'
+  | 'quarry_3d'
+  | 'forgotten_kingdom'
+  | 'cyber_dockyard';
 
 export function resolveArenaId(rawId?: string): ArenaId {
   const norm = (rawId || '').toLowerCase();
+  if (norm.includes('quarry')) return 'quarry_3d';
+  if (norm.includes('forgotten') || norm.includes('kingdom')) return 'forgotten_kingdom';
+  if (norm.includes('dockyard') || (norm.includes('cyber') && norm.includes('dock'))) return 'cyber_dockyard';
   if (norm.includes('celestial') || norm.includes('void')) return 'celestial_void';
   if (norm.includes('volcan') || norm.includes('caldera')) return 'volcanic_caldera';
   if (norm.includes('highland') || norm.includes('sanctuary')) return 'highland_sanctuary';
@@ -111,6 +125,63 @@ export const ARENA_DEFINITIONS: Record<ArenaId, ArenaDefinition> = {
     rimPos: [5, 6, -5],
     themeColor: '#38bdf8',
     entranceFlair: 'Mountain Ridge Sprint',
+  },
+  quarry_3d: {
+    id: 'quarry_3d',
+    name: 'KGF Industrial Quarry',
+    subtitle: 'Deep Dust Basin // Heavy Industrial Pit',
+    glb: '/assets/3d/KeyFury_3D_Quarry3D_True3D.glb',
+    camPos: [0, 2.5, 20.0],
+    camLookAt: [0, 1.4, 0],
+    camFov: 28.4,
+    fighterFloorY: 0.02,
+    skyColor: 0xd97706,
+    ambientIntensity: 0.70,
+    keyIntensity: 1.25,
+    keyPos: [8, 14, 12],
+    rimColor: 0xf59e0b,
+    rimIntensity: 0.75,
+    rimPos: [-6, 8, -6],
+    themeColor: '#f59e0b',
+    entranceFlair: 'Dust Storm Ground Slam',
+  },
+  forgotten_kingdom: {
+    id: 'forgotten_kingdom',
+    name: 'The Forgotten Kingdom',
+    subtitle: 'Ancient Mountain Pagoda // Runic Altar',
+    glb: '/assets/3d/KeyFury_3D_ForgottenKingdom_True3D.glb',
+    camPos: [0, 2.4, 20.0],
+    camLookAt: [0, 1.4, 0],
+    camFov: 28.4,
+    fighterFloorY: 0.02,
+    skyColor: 0x522b78,
+    ambientIntensity: 0.72,
+    keyIntensity: 1.20,
+    keyPos: [-6, 12, 10],
+    rimColor: 0x15d5ff,
+    rimIntensity: 0.80,
+    rimPos: [6, 8, -6],
+    themeColor: '#10b981',
+    entranceFlair: 'Torii Spirit Phase-In',
+  },
+  cyber_dockyard: {
+    id: 'cyber_dockyard',
+    name: 'Cyber Dockyard 42',
+    subtitle: 'Neo-Harbor Sector D-02 // Gantry Night',
+    glb: '/assets/3d/KeyFury_3D_CyberDockyard_True3D.glb',
+    camPos: [0, 2.45, 20.0],
+    camLookAt: [0, 1.5, 0],
+    camFov: 28.4,
+    fighterFloorY: 0.05,
+    skyColor: 0x071022,
+    ambientIntensity: 0.65,
+    keyIntensity: 1.25,
+    keyPos: [-6, 12, 8],
+    rimColor: 0x00e5ff,
+    rimIntensity: 0.75,
+    rimPos: [7, 7, -6],
+    themeColor: '#06b6d4',
+    entranceFlair: 'Gantry Cable Drop',
   },
 };
 
@@ -695,13 +766,13 @@ export class FloatingCombatTextManager {
     ctx.strokeText(text, 128, 52);
 
     if (subText) {
-      ctx.shadowBlur = 8;
-      ctx.font = '800 22px "Impact", sans-serif';
-      ctx.lineWidth = 4;
+      ctx.shadowBlur = 6;
+      ctx.font = '800 20px "Arial Black", sans-serif';
+      ctx.lineWidth = 3;
       ctx.strokeStyle = '#000000';
-      ctx.strokeText(subText, 128, 92);
+      ctx.strokeText(subText, 128, 94);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(subText, 128, 92);
+      ctx.fillText(subText, 128, 94);
     }
 
     ctx.restore();
@@ -765,6 +836,7 @@ interface PendingImpact {
   timer: number;
   damage?: number;
   combo?: number;
+  isAlt?: boolean;
 }
 
 interface HitParticleData {
@@ -788,11 +860,13 @@ interface HitShockwaveData {
   material: THREE.MeshBasicMaterial;
   age: number;
   maxAge: number;
+  startScale: number;
   targetScale: number;
+  vx?: number;
 }
 
 const MAX_HIT_PARTICLES = 64;
-const MAX_SHOCKWAVES = 4;
+const MAX_SHOCKWAVES = 6;
 
 interface Props {
   arenaId?: string;
@@ -806,14 +880,16 @@ interface Props {
   p2Word?: string;
   p2CharIndex?: number;
   initialCameraAngle?: CameraAngle | CameraPreset;
+  countdownValue?: '3' | '2' | '1' | 'FIGHT!' | null;
 }
 
 export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   arenaId = 'cyber_rooftop',
-  p1CharId = 'ronin',
-  p2CharId = 'shinobi',
+  p1CharId = 'ironman',
+  p2CharId = 'captain_america',
   isBotMatch = false,
   initialCameraAngle,
+  countdownValue,
   onIntroComplete,
   currentWord,
   typedCharIndex,
@@ -841,6 +917,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   const p1FighterRef = useRef<Character3DFighter | null>(null);
   const p2FighterRef = useRef<Character3DFighter | null>(null);
   const arenaModelRef = useRef<THREE.Object3D | null>(null);
+  const proceduralStageRef = useRef<ProceduralStageInstance | null>(null);
 
   // On-tile prompt word displays directly beneath character legs
   const p1TilePromptRef = useRef<TilePromptDisplay | null>(null);
@@ -908,10 +985,28 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   const screenVeilRef = useRef<HTMLDivElement>(null);
   const arrivalFlareRef = useRef<HTMLDivElement>(null);
 
-  // Visible physical interaction: Hit feedback particle & shockwave engine
+  // Visible physical interaction: Hit feedback particle, shockwave, & 3D ground fissure engine
   const hitParticlesRef = useRef<HitParticleData[]>([]);
   const hitParticlesGeoRef = useRef<THREE.BufferGeometry | null>(null);
   const hitShockwavesRef = useRef<HitShockwaveData[]>([]);
+  const groundFissureRef = useRef<{
+    active: boolean;
+    group: THREE.Group | null;
+    materials: THREE.MeshBasicMaterial[];
+    age: number;
+    maxAge: number;
+  }>({ active: false, group: null, materials: [], age: 0, maxAge: 0.72 });
+  const thunderBlastRef = useRef<{
+    active: boolean;
+    group: THREE.Group | null;
+    ring1: THREE.Mesh | null;
+    ring2: THREE.Mesh | null;
+    cone: THREE.Mesh | null;
+    materials: THREE.MeshBasicMaterial[];
+    age: number;
+    maxAge: number;
+    vx: number;
+  }>({ active: false, group: null, ring1: null, ring2: null, cone: null, materials: [], age: 0, maxAge: 0.45, vx: 0 });
 
   // Physical impact sequencer & 3D floating combat text
   const floatingTextRef = useRef<FloatingCombatTextManager | null>(null);
@@ -921,7 +1016,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   const spawnHitFeedback = useCallback((
     side: 'left' | 'right',
     severity: 'light' | 'heavy',
-    tier?: 'jab' | 'kick' | 'heavy' | 'weapon'
+    tier?: 'jab' | 'kick' | 'heavy' | 'weapon',
+    isAlt?: boolean
   ) => {
     const defender = side === 'left' ? p1FighterRef.current : p2FighterRef.current;
     const attacker = side === 'left' ? p2FighterRef.current : p1FighterRef.current;
@@ -933,11 +1029,65 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     let contactY: number;
     let contactZ: number;
 
-    const strikingBone = tier === 'kick'
+    const isCap = attacker?.profile?.id === 'captain_america';
+    const isHulk = attacker?.profile?.id === 'hulk';
+    const isThor = attacker?.profile?.id === 'thor';
+    const isIron = attacker?.profile?.id === 'ironman';
+    const attackIsAlt = isAlt ?? attacker?.currentAttackIsAlt ?? false;
+    const isCapVaultSmash = isCap && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isCapThrow = isCap && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+    const isCapCrossPunch = isCap && tier === 'jab' && attackIsAlt;
+    const isCapSpinKick = isCap && tier === 'kick' && attackIsAlt;
+
+    const isHulkUppercut = isHulk && tier === 'jab' && attackIsAlt;
+    const isHulkStomp = isHulk && tier === 'kick' && !attackIsAlt;
+    const isHulkTackle = isHulk && tier === 'kick' && attackIsAlt;
+    const isHulkGroundSlam = isHulk && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isHulkThunderclap = isHulk && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
+    const isThorPommelThrust = isThor && tier === 'jab' && !attackIsAlt;
+    const isThorBackhand = isThor && tier === 'jab' && attackIsAlt;
+    const isThorHammerThrow = isThor && tier === 'kick' && !attackIsAlt;
+    const isThorVortexSpin = isThor && tier === 'kick' && attackIsAlt;
+    const isThorGroundBreaker = isThor && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isThorSkyward = isThor && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
+    const isIronLegRam = isIron && tier === 'kick' && !attackIsAlt;
+    const isIronMissiles = isIron && tier === 'kick' && attackIsAlt;
+    const isIronUnibeam = isIron && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isIronNanoRam = isIron && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
+    const strikingBone = isHulk
+      ? (isHulkUppercut
+        ? attacker?.bones.handL
+        : isHulkStomp
+        ? attacker?.bones.footR
+        : isHulkTackle
+        ? (attacker?.bones.shoulderR || attacker?.bones.chest)
+        : (attacker?.bones.handR || attacker?.bones.handL))
+      : tier === 'kick' && !isThor && !isIronMissiles
       ? attacker?.bones.footR
+      : isCapCrossPunch || isIron
+      ? attacker?.bones.handR
+      : isCap
+      ? attacker?.bones.handL
       : (attacker?.bones.handR || attacker?.bones.handL);
 
-    if (strikingBone) {
+    const attackerFacing = attacker ? attacker.facingSign : (side === 'left' ? -1 : 1);
+    const floorY = attacker?.baseY ?? defender.baseY ?? 0;
+
+    if (isCapVaultSmash || isCapSpinKick || isHulkUppercut || isThorPommelThrust) {
+      defender.getHeadWorldPosition(tmpVec);
+      contactX = tmpVec.x;
+      contactY = tmpVec.y;
+      contactZ = tmpVec.z;
+    } else if (isCapThrow || isHulkTackle || isThorBackhand || isThorHammerThrow || isThorVortexSpin || isThorSkyward || isIron) {
+      defender.getChestWorldPosition(tmpVec);
+      contactX = tmpVec.x - ((isIronNanoRam || isIronLegRam) ? attackerFacing * 0.34 : 0);
+      contactY = tmpVec.y + (isIronLegRam ? 0.08 : 0.03);
+      contactZ = tmpVec.z + (isIronNanoRam ? 0.08 : 0);
+    } else if (strikingBone) {
+      attacker?.group.updateMatrixWorld(true);
       strikingBone.getWorldPosition(tmpVec);
       contactX = tmpVec.x;
       contactY = tmpVec.y;
@@ -955,9 +1105,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     const themeColor = new THREE.Color(themeHex);
 
     // 1. Directional Particle Burst
-    const count = severity === 'heavy' ? 28 : 16;
+    const count = isIronNanoRam ? 58 : isIronLegRam ? 44 : (severity === 'heavy' || isHulkGroundSlam || isHulkThunderclap || isThorGroundBreaker || isThorSkyward || isThorVortexSpin || isHulkStomp || isIronUnibeam || isIronMissiles) ? 32 : 18;
     const particles = hitParticlesRef.current;
-    const attackerFacing = attacker ? attacker.facingSign : (side === 'left' ? -1 : 1);
 
     let spawned = 0;
     for (let i = 0; i < particles.length && spawned < count; i++) {
@@ -965,19 +1114,54 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       if (p.active) continue;
 
       p.active = true;
-      p.x = contactX + (Math.random() - 0.5) * 0.08;
-      p.y = contactY + (Math.random() - 0.5) * 0.08;
-      p.z = contactZ + (Math.random() - 0.5) * 0.08;
+      if (isHulkStomp) {
+        // Ground fissure debris spraying upward along the floor path from Hulk's foot toward defender
+        const t = spawned / count;
+        p.x = THREE.MathUtils.lerp(contactX, defender.group.position.x, t) + (Math.random() - 0.5) * 0.16;
+        p.y = floorY + 0.06 + Math.random() * 0.12;
+        p.z = contactZ + (Math.random() - 0.5) * 0.35;
+        p.vx = attackerFacing * (2.0 + Math.random() * 2.8);
+        p.vy = 2.8 + Math.random() * 3.4;
+        p.vz = (Math.random() - 0.5) * 2.2;
+      } else {
+        p.x = contactX + (Math.random() - 0.5) * 0.08;
+        p.y = contactY + (Math.random() - 0.5) * 0.08;
+        p.z = contactZ + (Math.random() - 0.5) * 0.08;
 
-      const speed = severity === 'heavy' ? (4.0 + Math.random() * 4.5) : (2.5 + Math.random() * 3.0);
-      const angle = (Math.random() - 0.5) * 1.5;
-      p.vx = attackerFacing * Math.cos(angle) * speed;
-      p.vy = Math.sin(angle) * speed + (Math.random() * 1.6);
-      p.vz = (Math.random() - 0.5) * 2.0;
+        const speed = (isIronNanoRam || isIronLegRam) ? (1.4 + Math.random() * 2.8) : (severity === 'heavy' || isHulk) ? (4.0 + Math.random() * 4.8) : (2.5 + Math.random() * 3.0);
+        if (isIronNanoRam || isIronLegRam) {
+          // Dense glowing metallic spark burst fanning visibly right around the shield/chest impact face
+          const radialPhi = Math.random() * Math.PI * 2;
+          p.vx = attackerFacing * ((Math.random() - 0.52) * speed * 0.55);
+          p.vy = Math.sin(radialPhi) * speed * 0.95 + 0.45;
+          p.vz = Math.cos(radialPhi) * speed * 0.95;
+        } else {
+          const angle = (Math.random() - 0.5) * 1.5;
+          p.vx = attackerFacing * Math.cos(angle) * speed;
+          p.vy = (isHulkUppercut ? 3.2 : 0) + Math.sin(angle) * speed + (Math.random() * 1.6);
+          p.vz = (Math.random() - 0.5) * 2.2;
+        }
+      }
 
       if (Math.random() < 0.35) {
         p.r = 1.0;
         p.g = 1.0;
+        p.b = 1.0;
+      } else if (isIronNanoRam || isIronLegRam) {
+        p.r = 1.0;
+        p.g = Math.random() < 0.5 ? 0.72 : 0.90;
+        p.b = Math.random() < 0.5 ? 0.28 : 1.0;
+      } else if (isHulkStomp) {
+        p.r = 0.45;
+        p.g = 0.92;
+        p.b = 0.32;
+      } else if (isIronMissiles) {
+        p.r = 1.0;
+        p.g = 0.52;
+        p.b = 0.14;
+      } else if (isThor || isIron) {
+        p.r = 0.12;
+        p.g = 0.88;
         p.b = 1.0;
       } else {
         p.r = themeColor.r;
@@ -986,27 +1170,150 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       }
 
       p.age = 0;
-      p.maxAge = severity === 'heavy' ? 0.35 : 0.22;
+      p.maxAge = (severity === 'heavy' || isHulkStomp || isHulkGroundSlam || isHulkThunderclap || isThorGroundBreaker || isThorSkyward) ? 0.38 : 0.24;
       spawned++;
     }
 
-    // 2. Expanding Additive Shockwave Flash
+    // 2. Expanding Additive Shockwave Flash + Hulk 3D Ground Fissure / Crater / Sonic Blast Waves
+    const isCapHeavy = isCapVaultSmash || isCapThrow;
     const shockwaves = hitShockwavesRef.current;
+    let spawnedPrimary = false;
+    let thunderCount = 0;
     for (let i = 0; i < shockwaves.length; i++) {
       const sw = shockwaves[i];
       if (sw.active) continue;
 
-      sw.active = true;
-      sw.mesh.visible = true;
-      sw.mesh.position.set(contactX, contactY, contactZ);
-      sw.mesh.rotation.y = defender.facingSign > 0 ? -Math.PI / 6 : Math.PI / 6;
-      sw.mesh.scale.setScalar(0.25);
-      sw.material.color.copy(themeColor);
-      sw.material.opacity = 0.95;
-      sw.age = 0;
-      sw.maxAge = severity === 'heavy' ? 0.22 : 0.16;
-      sw.targetScale = severity === 'heavy' ? 1.6 : 1.1;
-      break;
+      if (!spawnedPrimary) {
+        if (isIron && !isIronNanoRam) {
+          // Iron Man moves render their own Blender-rigged plasma blasts, Unibeam, rockets, or boot clamp;
+          // only Nanotech Ram Punch adds a crisp kinetic vertical shockwave ring at shield contact.
+          break;
+        }
+        if (isHulkThunderclap) {
+          // Iconic Thunderclap uses 3D concentric sonic torus wavefronts straight from clapped palms (no flat chest disc!)
+          const tb = thunderBlastRef.current;
+          if (tb.group) {
+            tb.active = true;
+            tb.age = 0;
+            tb.maxAge = 0.85;
+            tb.vx = attackerFacing * 2.1;
+            tb.group.visible = true;
+            tb.group.position.set(contactX + attackerFacing * 0.16, contactY - 0.04, contactZ);
+            tb.group.rotation.set(0, attackerFacing > 0 ? 0 : Math.PI, 0);
+            tb.group.scale.setScalar(0.75);
+            if (tb.ring1) tb.ring1.position.x = 0.0;
+            if (tb.ring2) tb.ring2.position.x = 0.28;
+            if (tb.cone) tb.cone.position.x = 0.56;
+            tb.materials.forEach((m) => {
+              m.opacity = 0.92;
+            });
+          }
+          spawnedPrimary = true;
+          break;
+        }
+        sw.active = true;
+        sw.vx = isHulkStomp ? attackerFacing * 4.8 : isHulkTackle ? attackerFacing * 3.5 : 0;
+        sw.mesh.visible = true;
+        if (isHulkStomp) {
+          // Ground fissure seismic wave racing forward along floor
+          sw.mesh.position.set(contactX + attackerFacing * 0.25, floorY + 0.02, contactZ);
+          sw.mesh.rotation.set(-Math.PI / 2, 0, 0);
+          sw.mesh.renderOrder = 25;
+          sw.startScale = 0.85;
+          sw.targetScale = 3.4;
+          sw.maxAge = 0.50;
+          sw.material.blending = THREE.AdditiveBlending;
+          sw.material.color.setHex(0x22c55e);
+        } else {
+          sw.mesh.position.set(contactX, contactY, contactZ);
+          sw.mesh.rotation.set(0, isIronNanoRam ? Math.PI / 8 : (defender.facingSign > 0 ? -Math.PI / 6 : Math.PI / 6), 0);
+          sw.mesh.renderOrder = 20;
+          sw.startScale = isIronNanoRam ? 0.34 : 0.28;
+          sw.material.blending = THREE.AdditiveBlending;
+          sw.material.color.copy(
+            isCapHeavy
+              ? new THREE.Color(0x60a5fa)
+              : isIronMissiles
+              ? new THREE.Color(0xf97316)
+              : isIronNanoRam
+              ? new THREE.Color(0xfbbf24)
+              : isIron
+              ? new THREE.Color(0x00f0ff)
+              : isThor
+              ? new THREE.Color(0x38bdf8)
+              : isHulk
+              ? new THREE.Color(0x4ade80)
+              : themeColor
+          );
+          sw.maxAge = isHulk ? 0.44 : isThorGroundBreaker || isThorSkyward || isIronUnibeam ? 0.44 : isCapVaultSmash ? 0.34 : isCapThrow || isThorVortexSpin || isIronMissiles ? 0.32 : isIronNanoRam ? 0.32 : (severity === 'heavy' ? 0.22 : 0.18);
+          sw.targetScale = isIronNanoRam ? 2.0 : (isCapVaultSmash || isHulkGroundSlam || isThorGroundBreaker || isThorSkyward || isIronUnibeam) ? 2.45 : (isHulk || isThorVortexSpin || isIronMissiles) ? 2.25 : isCapThrow ? 1.9 : (severity === 'heavy' ? 1.7 : 1.35);
+        }
+        sw.mesh.scale.setScalar(sw.startScale);
+        sw.material.needsUpdate = true;
+        sw.material.opacity = isIronNanoRam ? 1.0 : 0.90;
+        sw.age = 0;
+        spawnedPrimary = true;
+        if (!isCapVaultSmash && !isHulkGroundSlam && !isHulkStomp && !isThorGroundBreaker && !isThorSkyward) break;
+      } else if (isCapVaultSmash || isHulkGroundSlam || isThorGroundBreaker || isThorSkyward) {
+        // Horizontal ground-slam crater & electric/seismic shockwave ring centered cleanly at impact point
+        const slamX = isHulkGroundSlam || isThorGroundBreaker
+          ? contactX + attackerFacing * 0.12
+          : isThorSkyward
+          ? defender.group.position.x
+          : (attacker ? attacker.group.position.x + (attacker.meshObject?.position.x ?? 0) + attacker.facingSign * 0.78 : contactX);
+        if (isHulkGroundSlam) {
+          // Reuse 3D jagged fissure/rock crater cluster radially on Hulk's double-fist floor impact
+          const gf = groundFissureRef.current;
+          if (gf.group) {
+            gf.active = true;
+            gf.age = 0;
+            gf.group.visible = true;
+            gf.group.position.set(slamX - attackerFacing * 0.45, floorY + 0.015, contactZ);
+            gf.group.rotation.set(0, attackerFacing > 0 ? 0 : Math.PI, 0);
+            gf.group.scale.set(0.55, 1.15, 1.35);
+            if (gf.materials[1]) {
+              gf.materials[1].color.setHex(0x4ade80);
+            }
+            gf.materials.forEach((m) => {
+              m.opacity = 0.95;
+            });
+          }
+        }
+        sw.active = true;
+        sw.vx = 0;
+        sw.mesh.visible = true;
+        sw.mesh.position.set(slamX - (isThorGroundBreaker ? attackerFacing * 0.24 : 0), floorY + 0.03, contactZ);
+        sw.mesh.rotation.set(-Math.PI / 2, 0, 0);
+        sw.mesh.renderOrder = 25;
+        sw.startScale = isThorSkyward ? 0.45 : 0.9;
+        sw.mesh.scale.setScalar(sw.startScale);
+        sw.material.blending = THREE.AdditiveBlending;
+        sw.material.needsUpdate = true;
+        sw.material.color.setHex(isHulkGroundSlam ? 0x22c55e : isThor ? 0x38bdf8 : 0x00e5ff);
+        sw.material.opacity = isThorSkyward ? 0.42 : 0.88;
+        sw.age = 0;
+        sw.maxAge = 0.65;
+        sw.targetScale = isThorSkyward ? 1.8 : (isHulkGroundSlam || isThorGroundBreaker ? 3.4 : 4.8);
+        break;
+      } else if (isHulkStomp) {
+        // Trigger 3D jagged dark basalt fissure & flying rock shards shooting forward from Hulk's stomping foot!
+        const gf = groundFissureRef.current;
+        if (gf.group) {
+          gf.active = true;
+          gf.age = 0;
+          gf.group.visible = true;
+          gf.group.position.set(contactX + attackerFacing * 0.14, floorY + 0.012, contactZ);
+          gf.group.rotation.set(0, attackerFacing > 0 ? 0 : Math.PI, 0);
+          gf.group.scale.set(0.25, 1.0, 1.0);
+          if (gf.materials[1]) {
+            gf.materials[1].color.setHex(0x4ade80);
+          }
+          gf.materials.forEach((m) => {
+            m.opacity = 0.96;
+          });
+        }
+        break;
+      }
     }
   }, []);
 
@@ -1015,7 +1322,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     severity: 'light' | 'heavy',
     damage?: number,
     combo?: number,
-    tier: 'jab' | 'kick' | 'heavy' | 'weapon' = 'jab'
+    tier: 'jab' | 'kick' | 'heavy' | 'weapon' = 'jab',
+    isAlt?: boolean
   ) => {
     const defender = defenderSide === 'left' ? p1FighterRef.current : p2FighterRef.current;
     const attacker = defenderSide === 'left' ? p2FighterRef.current : p1FighterRef.current;
@@ -1023,19 +1331,132 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     if (defenderSide === 'left' && (window as any).__muteOpponent) return;
     if (defender.getState() === 'ko') return;
 
+    const isCap = attacker?.profile?.id === 'captain_america';
+    const isHulk = attacker?.profile?.id === 'hulk';
+    const isThor = attacker?.profile?.id === 'thor';
+    const isIron = attacker?.profile?.id === 'ironman';
+    const attackIsAlt = isAlt ?? attacker?.currentAttackIsAlt ?? false;
+    const isCapVaultSmash = isCap && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isCapSpinKick = isCap && tier === 'kick' && attackIsAlt;
+
+    const isHulkBoulderCross = isHulk && tier === 'jab' && !attackIsAlt;
+    const isHulkUppercut = isHulk && tier === 'jab' && attackIsAlt;
+    const isHulkStomp = isHulk && tier === 'kick' && !attackIsAlt;
+    const isHulkTackle = isHulk && tier === 'kick' && attackIsAlt;
+    const isHulkGroundSlam = isHulk && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isHulkThunderclap = isHulk && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
+    const isThorPommelThrust = isThor && tier === 'jab' && !attackIsAlt;
+    const isThorHammerThrow = isThor && tier === 'kick' && !attackIsAlt;
+    const isThorVortexSpin = isThor && tier === 'kick' && attackIsAlt;
+    const isThorGroundBreaker = isThor && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isThorSkyward = isThor && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
+    const isIronPalmBeam = isIron && tier === 'jab' && attackIsAlt;
+    const isIronLegRam = isIron && tier === 'kick' && !attackIsAlt;
+    const isIronMissiles = isIron && tier === 'kick' && attackIsAlt;
+    const isIronUnibeam = isIron && ((tier === 'heavy' && !attackIsAlt) || (tier === 'weapon' && attackIsAlt));
+    const isIronNanoRam = isIron && ((tier === 'heavy' && attackIsAlt) || (tier === 'weapon' && !attackIsAlt));
+
     // 1. Trigger defender flinch or heavy stagger
-    if (severity === 'light') defender.playHitLight();
-    else defender.playHitHeavy();
+    if (severity === 'light' && !isHulkUppercut && !isHulkTackle && !isThorHammerThrow && !isThorVortexSpin && !isIronMissiles && !isIronPalmBeam && !isIronLegRam) {
+      defender.playHitLight();
+    } else {
+      defender.playHitHeavy();
+      if (isCap && tier === 'kick') {
+        defender.applyKnockback(attackIsAlt ? 0.72 : 0.68);
+      } else if (isThorHammerThrow) {
+        defender.applyKnockback(0.75);
+      } else if (isThorVortexSpin) {
+        defender.applyKnockback(0.68);
+      } else if (isThorGroundBreaker || isThorSkyward) {
+        defender.applyKnockback(0.85);
+      } else if (isIronMissiles) {
+        defender.applyKnockback(0.68);
+      } else if (isIronNanoRam) {
+        defender.applyKnockback(1.08);
+      } else if (isIronUnibeam) {
+        defender.applyKnockback(0.90);
+      } else if (isIronLegRam) {
+        defender.applyKnockback(0.88);
+      } else if (isIron && tier === 'kick') {
+        defender.applyKnockback(0.62);
+      } else if (isHulkTackle) {
+        defender.applyKnockback(0.95);
+      } else if (isHulkThunderclap) {
+        defender.applyKnockback(0.85);
+      } else if (isHulkGroundSlam) {
+        defender.applyKnockback(0.72);
+      } else if (isHulkStomp) {
+        defender.applyKnockback(0.45);
+      }
+    }
 
-    // 2. Trigger fighting-game hitstop (40ms - 55ms freeze frame on contact)
-    hitstopTimerRef.current = severity === 'heavy' ? 0.055 : 0.040;
+    if (isHulkUppercut) {
+      defender.applyAirborneLift(7.2);
+    } else if (isCapVaultSmash || isThorGroundBreaker || isHulkGroundSlam) {
+      defender.applyAirborneLift(3.0);
+    }
 
-    // 3. Shake camera according to tier
-    const shakeAmount = tier === 'weapon' ? 0.35 : tier === 'heavy' ? 0.28 : severity === 'heavy' ? 0.20 : 0.10;
+    // 1a. Persistent Tug-of-War Arena Push: faster typer drives opponent toward the arena boundary
+    if (attacker && attacker.getState() !== 'ko') {
+      const pushDir = attacker.facingSign; // +1 pushes right (+X), -1 pushes left (-X)
+      const basePush =
+        tier === 'weapon'
+          ? 0.72
+          : tier === 'heavy'
+          ? 0.60
+          : tier === 'kick'
+          ? (isHulkTackle || isIronLegRam ? 0.52 : 0.44)
+          : (isHulkUppercut || isIronPalmBeam ? 0.34 : 0.28);
+
+      const minX = Character3DFighter.ARENA_MIN_X;
+      const maxX = Character3DFighter.ARENA_MAX_X;
+      const gap = Character3DFighter.MIN_DUEL_GAP;
+
+      if (pushDir > 0) {
+        // Left attacker pushing right defender toward +maxX
+        defender.applyArenaPush(basePush, minX + gap, maxX);
+        const maxAttackerX = defender.desiredTargetX - gap;
+        attacker.applyArenaPush(basePush, minX, maxAttackerX);
+      } else {
+        // Right attacker pushing left defender toward -minX
+        defender.applyArenaPush(-basePush, minX, maxX - gap);
+        const minAttackerX = defender.desiredTargetX + gap;
+        attacker.applyArenaPush(-basePush, minAttackerX, maxX);
+      }
+    }
+
+    // 1b. Play signature weapon audio (Vibranium clang for Cap; thunder/electric for Thor; repulsor/unibeam for Iron Man)
+    if (isCap && (tier === 'heavy' || tier === 'weapon')) {
+      soundSynth.playVibraniumShieldClang();
+    } else if (isThor) {
+      if (isThorGroundBreaker || isThorSkyward) {
+        soundSynth.playThunderStrike();
+      } else {
+        soundSynth.playElectricDischarge();
+      }
+    } else if (isIron) {
+      if (isIronUnibeam || isIronNanoRam) {
+        soundSynth.playUnibeamLaser();
+      } else {
+        soundSynth.playRepulsorBlast();
+      }
+    }
+
+    // 2. Trigger fighting-game hitstop (crisp impact freeze frame on contact, heaviest on Mark 50 Nanotech Rams!)
+    hitstopTimerRef.current = isIronNanoRam ? 0.085 : isIronLegRam ? 0.065 : (severity === 'heavy' || isHulkBoulderCross || isHulkTackle || isHulkStomp || isThorVortexSpin || isIronUnibeam) ? 0.055 : 0.040;
+
+    // 3. Shake camera according to tier & signature heavy impacts
+    let shakeAmount = tier === 'weapon' ? 0.35 : tier === 'heavy' ? 0.28 : severity === 'heavy' ? 0.20 : 0.10;
+    if (isHulkBoulderCross) shakeAmount = Math.max(shakeAmount, 0.28);
+    if (isHulkStomp || isHulkTackle || isThorHammerThrow || isThorVortexSpin || isIronMissiles || isIronLegRam) shakeAmount = Math.max(shakeAmount, 0.42);
+    if (isHulkGroundSlam || isHulkThunderclap || isThorGroundBreaker || isThorSkyward || isIronUnibeam) shakeAmount = Math.max(shakeAmount, 0.44);
+    if (isIronNanoRam) shakeAmount = Math.max(shakeAmount, 0.56);
     shakeIntensityRef.current = Math.max(shakeIntensityRef.current, shakeAmount);
 
     // 4. Directional particle feedback and contact shockwave
-    spawnHitFeedback(defenderSide, severity, tier);
+    spawnHitFeedback(defenderSide, severity, tier, attackIsAlt);
 
     // 5. 3D Floating Combat Text Popups
     if (floatingTextRef.current) {
@@ -1044,7 +1465,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       let contactY: number;
       let contactZ: number;
 
-      if (tier === 'kick' || (attacker?.profile?.id === 'valkyrie' && attacker?.getComboStep() === 2)) {
+      if ((tier === 'kick' && !isCap && !isThor) || isCapVaultSmash || isCapSpinKick || isThorPommelThrust) {
         defender.getHeadWorldPosition(tmpVec);
       } else {
         defender.getChestWorldPosition(tmpVec);
@@ -1055,9 +1476,9 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
 
       const effectiveDamage = typeof damage === 'number' && damage > 0
         ? damage
-        : (tier === 'weapon' ? 32 : tier === 'heavy' ? 22 : tier === 'kick' ? 14 : 8);
+        : (tier === 'weapon' ? 6 : tier === 'heavy' ? 4 : tier === 'kick' ? 3 : 2);
 
-      const isCrit = effectiveDamage >= 20 || tier === 'heavy' || tier === 'weapon';
+      const isCrit = effectiveDamage >= 6 || tier === 'heavy' || tier === 'weapon';
       const dmgText = `-${effectiveDamage}`;
       const subText = isCrit ? 'CRIT!' : (combo && combo >= 2 ? `COMBO x${combo}` : undefined);
 
@@ -1279,16 +1700,18 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         timer: impactDelay,
         damage,
         combo,
+        isAlt: fighter.currentAttackIsAlt,
       });
     },
     triggerHit: (side, severity) => {
       if ((window as any).__muteOpponent && side === 'left') return;
-      // If there is an active pending impact queued for this defender (from an attack started just now),
-      // update its severity so it fires at the strike connection moment rather than prematurely
-      const existing = pendingImpactsRef.current.find((p) => p.defenderSide === side);
-      if (existing) {
-        existing.severity = severity;
-        return;
+      // Attach severity to the latest queued impact for this defender so rapid typing doesn't mutate an older strike
+      for (let i = pendingImpactsRef.current.length - 1; i >= 0; i--) {
+        const p = pendingImpactsRef.current[i];
+        if (p.defenderSide === side) {
+          p.severity = severity;
+          return;
+        }
       }
 
       // Standalone hit (e.g. typing error / stun) — fire immediately
@@ -1328,31 +1751,38 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       const scene = sceneRef.current;
       if (!scene) return;
       const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
       if (newP1Id) {
-        if (p1FighterRef.current) {
-          scene.remove(p1FighterRef.current.group);
-          p1FighterRef.current.dispose();
+        const resolvedP1 = resolveCharacterId(newP1Id);
+        if (!p1FighterRef.current || p1FighterRef.current.profile.id !== resolvedP1) {
+          if (p1FighterRef.current) {
+            scene.remove(p1FighterRef.current.group);
+            p1FighterRef.current.dispose();
+          }
+          const p1 = new Character3DFighter(resolvedP1, 'left', loader);
+          p1.baseY = arenaDef.fighterFloorY;
+          p1.group.position.y = arenaDef.fighterFloorY;
+          p1.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
+          scene.add(p1.group);
+          p1FighterRef.current = p1;
+          (window as any).__p1 = p1;
         }
-        const p1 = new Character3DFighter(newP1Id, 'left', loader);
-        p1.baseY = arenaDef.fighterFloorY;
-        p1.group.position.y = arenaDef.fighterFloorY;
-        p1.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
-        scene.add(p1.group);
-        p1FighterRef.current = p1;
-        (window as any).__p1 = p1;
       }
       if (newP2Id) {
-        if (p2FighterRef.current) {
-          scene.remove(p2FighterRef.current.group);
-          p2FighterRef.current.dispose();
+        const resolvedP2 = resolveCharacterId(newP2Id);
+        if (!p2FighterRef.current || p2FighterRef.current.profile.id !== resolvedP2) {
+          if (p2FighterRef.current) {
+            scene.remove(p2FighterRef.current.group);
+            p2FighterRef.current.dispose();
+          }
+          const p2 = new Character3DFighter(resolvedP2, 'right', loader);
+          p2.baseY = arenaDef.fighterFloorY;
+          p2.group.position.y = arenaDef.fighterFloorY;
+          p2.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
+          scene.add(p2.group);
+          p2FighterRef.current = p2;
+          (window as any).__p2 = p2;
         }
-        const p2 = new Character3DFighter(newP2Id, 'right', loader);
-        p2.baseY = arenaDef.fighterFloorY;
-        p2.group.position.y = arenaDef.fighterFloorY;
-        p2.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
-        scene.add(p2.group);
-        p2FighterRef.current = p2;
-        (window as any).__p2 = p2;
       }
       if (p1FighterRef.current && p2FighterRef.current) {
         p1FighterRef.current.setOpponent(p2FighterRef.current);
@@ -1418,8 +1848,20 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     (window as any).__targetCamFov = targetCamFov;
 
     // 2. Renderer with ACES Filmic Tone Mapping matching Blender Material Preview (LookDev)
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
+      } catch (err) {
+        console.error('[ThreeCombatArena] WebGL context creation failed:', err);
+        return;
+      }
+    }
+    const initWidth = container.clientWidth || window.innerWidth || 1280;
+    const initHeight = container.clientHeight || window.innerHeight || 720;
+    renderer.setSize(initWidth, initHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(arenaDef.skyColor, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1427,9 +1869,22 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.id = 'three-combat-canvas';
+    renderer.domElement.setAttribute('data-testid', 'three-combat-canvas');
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Studio PBR Environment IBL for metallic armor, Vibranium shield, and Mjolnir reflections
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    roomEnv.dispose();
 
     // 2b. Visible Physical Interaction: Pooled Hit Feedback Particles & Shockwaves
     const particleGeo = new THREE.BufferGeometry();
@@ -1466,7 +1921,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     hitParticlesRef.current = particlesData;
 
     const shockwavesData: HitShockwaveData[] = [];
-    const ringGeo = new THREE.RingGeometry(0.04, 0.24, 24);
+    const ringGeo = new THREE.RingGeometry(0.09, 0.24, 32);
     for (let i = 0; i < MAX_SHOCKWAVES; i++) {
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -1486,10 +1941,86 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         material: ringMat,
         age: 0,
         maxAge: 0.2,
+        startScale: 0.25,
         targetScale: 1.2,
       });
     }
     hitShockwavesRef.current = shockwavesData;
+
+    // 2b. Hulk's 3D Jagged Basalt Ground Fissure & Rock Shards (Earthquake Stomp & Ground Slam Crater)
+    const fissureGroup = new THREE.Group();
+    fissureGroup.visible = false;
+    const trenchGeo = new THREE.BoxGeometry(0.66, 0.020, 0.24);
+    const coreGeo = new THREE.BoxGeometry(0.60, 0.022, 0.020);
+    const spikeGeo = new THREE.DodecahedronGeometry(0.095, 0);
+    const trenchMat = new THREE.MeshBasicMaterial({ color: 0x09090b, transparent: true, opacity: 0.96, depthWrite: false });
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.72, depthWrite: false });
+    const fissureYaws = [0.22, -0.26, 0.24, -0.18];
+    const fissureZOffs = [0.06, -0.07, 0.05, -0.04];
+    for (let s = 0; s < 4; s++) {
+      const segX = 0.28 + s * 0.50;
+      const tMesh = new THREE.Mesh(trenchGeo, trenchMat);
+      tMesh.position.set(segX, 0.0, fissureZOffs[s]);
+      tMesh.rotation.y = fissureYaws[s];
+      tMesh.renderOrder = 22;
+      fissureGroup.add(tMesh);
+
+      const cMesh = new THREE.Mesh(coreGeo, coreMat);
+      cMesh.position.set(segX, 0.008, fissureZOffs[s]);
+      cMesh.rotation.y = fissureYaws[s];
+      cMesh.renderOrder = 23;
+      fissureGroup.add(cMesh);
+
+      // Shattered dark basalt stone debris along crack perimeter (no neon green crystals!)
+      const shard = new THREE.Mesh(spikeGeo, trenchMat);
+      shard.position.set(segX + 0.14, 0.042, fissureZOffs[s] * 1.5);
+      shard.scale.set(1.25, 0.72, 0.90);
+      shard.rotation.set(0.35 * (s % 2 === 0 ? 1 : -1), s * 0.8, -0.22);
+      shard.renderOrder = 24;
+      fissureGroup.add(shard);
+    }
+    scene.add(fissureGroup);
+    groundFissureRef.current = {
+      active: false,
+      group: fissureGroup,
+      materials: [trenchMat, coreMat],
+      age: 0,
+      maxAge: 0.78,
+    };
+
+    // 2c. Hulk's 3D Volumetric Sonic Shockwave Blast (Iconic Thunderclap — 3 crisp concentric sonic torus wavefronts)
+    const thunderGroup = new THREE.Group();
+    thunderGroup.visible = false;
+    const sonicTorusGeo = new THREE.TorusGeometry(0.44, 0.055, 12, 36);
+    const sonicConeGeo = new THREE.TorusGeometry(0.30, 0.042, 12, 32);
+    const sonicOuterMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sonicInnerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sonicConeMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.90, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sonicRing1 = new THREE.Mesh(sonicTorusGeo, sonicOuterMat);
+    sonicRing1.rotation.y = Math.PI / 2;
+    sonicRing1.renderOrder = 26;
+    const sonicRing2 = new THREE.Mesh(sonicTorusGeo, sonicInnerMat);
+    sonicRing2.rotation.y = Math.PI / 2;
+    sonicRing2.scale.setScalar(0.68);
+    sonicRing2.position.x = 0.28;
+    sonicRing2.renderOrder = 27;
+    const sonicCone = new THREE.Mesh(sonicConeGeo, sonicConeMat);
+    sonicCone.rotation.y = Math.PI / 2;
+    sonicCone.position.x = 0.56;
+    sonicCone.renderOrder = 28;
+    thunderGroup.add(sonicRing1, sonicRing2, sonicCone);
+    scene.add(thunderGroup);
+    thunderBlastRef.current = {
+      active: false,
+      group: thunderGroup,
+      ring1: sonicRing1,
+      ring2: sonicRing2,
+      cone: sonicCone,
+      materials: [sonicOuterMat, sonicInnerMat, sonicConeMat],
+      age: 0,
+      maxAge: 0.45,
+      vx: 0,
+    };
 
     // 3. Studio Lighting Rig matching Blender LookDev Environment
     const amb = new THREE.AmbientLight(0xffffff, arenaDef.ambientIntensity);
@@ -1520,108 +2051,117 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     scene.add(rim);
     rimLightRef.current = rim;
 
-    // 4. Load Arena Model
+    // 4. Load Arena Model (Procedural Three.js Stage or GLTF)
     const loader = new GLTFLoader();
-    loader.load(arenaDef.glb, (gltf) => {
-      const arenaObj = gltf.scene;
-      arenaObj.traverse((child) => {
-        // Disable raw overpowered Blender scene lights in favor of calibrated studio LookDev rig
-        if ((child as any).isLight) {
-          (child as THREE.Light).intensity = 0;
-          (child as THREE.Light).visible = false;
-        }
+    loader.setMeshoptDecoder(MeshoptDecoder);
 
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.receiveShadow = true;
-          m.castShadow = true;
-          if (m.material) {
-            const mats = Array.isArray(m.material) ? m.material : [m.material];
-            mats.forEach((mat) => {
-              const stdMat = mat as THREE.MeshStandardMaterial;
-              stdMat.depthWrite = true;
-              const name = stdMat.name || '';
-
-              // Calibrate materials to match Blender LookDev viewport:
-              if (name.includes('Facade')) {
-                stdMat.emissive.setHex(0x02050e);
-                stdMat.emissiveIntensity = 0.2;
-                stdMat.color.setHex(0x0a101f);
-              } else if (
-                name === 'Mat_Sign_Arcade' ||
-                name === 'Mat_Sign_Kyoto' ||
-                name === 'Mat_Sign_Ramen' ||
-                name === 'Mat_Server_Left_Tex' ||
-                name === 'Mat_Server_Right_Tex' ||
-                name === 'Mat_Magic_Floor' ||
-                name === 'Mat_Temple_Seal' ||
-                name.includes('Sign_') ||
-                name.includes('Temple_Seal')
-              ) {
-                stdMat.emissiveIntensity = 1.0;
-              } else if (name.includes('Volcanic_Sky_Dome')) {
-                stdMat.emissive.setHex(0x140502);
-                stdMat.emissiveIntensity = 1.0;
-                stdMat.color.setHex(0x140502);
-              } else if (name.includes('Volcanic_Smoke')) {
-                stdMat.emissive.setHex(0x000000);
-                stdMat.color.setHex(0x28201e);
-                stdMat.roughness = 0.95;
-              } else if (name.includes('Lava') || name.includes('Magma') || name.includes('Fireball')) {
-                if (name === 'Mat_Convective_Magma_Lake') {
-                  stdMat.emissive.setHex(0xff4500);
-                  stdMat.emissiveIntensity = 2.0;
-                } else if (name === 'Mat_Lava_Eruption') {
-                  stdMat.emissive.setHex(0xff2200);
-                  stdMat.emissiveIntensity = 2.8;
-                } else {
-                  stdMat.emissive.setHex(0xff3700);
-                  stdMat.emissiveIntensity = 2.4;
-                }
-              } else if (name === 'Mat_Amethyst_Crystal') {
-                stdMat.emissive.setHex(0x9d4edd);
-                stdMat.emissiveIntensity = 1.4;
-              } else if (name === 'Mat_Cyan_Crystal') {
-                stdMat.emissive.setHex(0x00d4ff);
-                stdMat.emissiveIntensity = 1.4;
-              } else if (name === 'Mat_Magenta_Crystal') {
-                stdMat.emissive.setHex(0xff007f);
-                stdMat.emissiveIntensity = 1.4;
-              } else if (name === 'Mat_Rune_Gold') {
-                stdMat.emissive.setHex(0xffc226);
-                stdMat.emissiveIntensity = 2.0;
-              } else if (name === 'Mat_Window_Warm') {
-                stdMat.emissive.setHex(0xffd159);
-                stdMat.emissiveIntensity = 1.8;
-              } else if (name === 'Mat_Waterfall_Foam') {
-                stdMat.emissive.setHex(0xf2faff);
-                stdMat.emissiveIntensity = 1.2;
-              } else if (name.includes('Sky_Gradient')) {
-                stdMat.emissive.setHex(0x3882ba);
-                stdMat.emissiveIntensity = 0.85;
-              } else if (name === 'Mat_Cloud' || name === 'Mat_Mist') {
-                stdMat.emissive.setHex(0xf5f8fa);
-                stdMat.emissiveIntensity = 0.6;
-              } else if (name === 'Mat_Mtn_Snow') {
-                stdMat.emissive.setHex(0xf5f8fa);
-                stdMat.emissiveIntensity = 0.35;
-              } else if (name === 'Mat_Alpine_Water') {
-                stdMat.roughness = 0.05;
-                stdMat.metalness = 0.15;
-              }
-
-              if (name !== 'Mat_Alpine_Water' && !name.includes('Water') && stdMat.roughness !== undefined && stdMat.roughness < 0.22) {
-                stdMat.roughness = 0.28;
-              }
-            });
+    const procStage = buildProceduralArena(arenaDef.id, false);
+    if (procStage) {
+      scene.add(procStage.group);
+      arenaModelRef.current = procStage.group;
+      proceduralStageRef.current = procStage;
+    } else {
+      loader.load(arenaDef.glb, (gltf) => {
+        const arenaObj = gltf.scene;
+        arenaObj.traverse((child) => {
+          // Disable raw overpowered Blender scene lights in favor of calibrated studio LookDev rig
+          if ((child as any).isLight) {
+            (child as THREE.Light).intensity = 0;
+            (child as THREE.Light).visible = false;
           }
-        }
+
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            m.receiveShadow = true;
+            m.castShadow = true;
+            if (m.material) {
+              const mats = Array.isArray(m.material) ? m.material : [m.material];
+              mats.forEach((mat) => {
+                const stdMat = mat as THREE.MeshStandardMaterial;
+                stdMat.depthWrite = true;
+                const name = stdMat.name || '';
+
+                // Calibrate materials to match Blender LookDev viewport:
+                if (name.includes('Facade')) {
+                  stdMat.emissive.setHex(0x02050e);
+                  stdMat.emissiveIntensity = 0.2;
+                  stdMat.color.setHex(0x0a101f);
+                } else if (
+                  name === 'Mat_Sign_Arcade' ||
+                  name === 'Mat_Sign_Kyoto' ||
+                  name === 'Mat_Sign_Ramen' ||
+                  name === 'Mat_Server_Left_Tex' ||
+                  name === 'Mat_Server_Right_Tex' ||
+                  name === 'Mat_Magic_Floor' ||
+                  name === 'Mat_Temple_Seal' ||
+                  name.includes('Sign_') ||
+                  name.includes('Temple_Seal')
+                ) {
+                  stdMat.emissiveIntensity = 1.0;
+                } else if (name.includes('Volcanic_Sky_Dome')) {
+                  stdMat.emissive.setHex(0x140502);
+                  stdMat.emissiveIntensity = 1.0;
+                  stdMat.color.setHex(0x140502);
+                } else if (name.includes('Volcanic_Smoke')) {
+                  stdMat.emissive.setHex(0x000000);
+                  stdMat.color.setHex(0x28201e);
+                  stdMat.roughness = 0.95;
+                } else if (name.includes('Lava') || name.includes('Magma') || name.includes('Fireball')) {
+                  if (name === 'Mat_Convective_Magma_Lake') {
+                    stdMat.emissive.setHex(0xff4500);
+                    stdMat.emissiveIntensity = 2.0;
+                  } else if (name === 'Mat_Lava_Eruption') {
+                    stdMat.emissive.setHex(0xff2200);
+                    stdMat.emissiveIntensity = 2.8;
+                  } else {
+                    stdMat.emissive.setHex(0xff3700);
+                    stdMat.emissiveIntensity = 2.4;
+                  }
+                } else if (name === 'Mat_Amethyst_Crystal') {
+                  stdMat.emissive.setHex(0x9d4edd);
+                  stdMat.emissiveIntensity = 1.4;
+                } else if (name === 'Mat_Cyan_Crystal') {
+                  stdMat.emissive.setHex(0x00d4ff);
+                  stdMat.emissiveIntensity = 1.4;
+                } else if (name === 'Mat_Magenta_Crystal') {
+                  stdMat.emissive.setHex(0xff007f);
+                  stdMat.emissiveIntensity = 1.4;
+                } else if (name === 'Mat_Rune_Gold') {
+                  stdMat.emissive.setHex(0xffc226);
+                  stdMat.emissiveIntensity = 2.0;
+                } else if (name === 'Mat_Window_Warm') {
+                  stdMat.emissive.setHex(0xffd159);
+                  stdMat.emissiveIntensity = 1.8;
+                } else if (name === 'Mat_Waterfall_Foam') {
+                  stdMat.emissive.setHex(0xf2faff);
+                  stdMat.emissiveIntensity = 1.2;
+                } else if (name.includes('Sky_Gradient')) {
+                  stdMat.emissive.setHex(0x3882ba);
+                  stdMat.emissiveIntensity = 0.85;
+                } else if (name === 'Mat_Cloud' || name === 'Mat_Mist') {
+                  stdMat.emissive.setHex(0xf5f8fa);
+                  stdMat.emissiveIntensity = 0.6;
+                } else if (name === 'Mat_Mtn_Snow') {
+                  stdMat.emissive.setHex(0xf5f8fa);
+                  stdMat.emissiveIntensity = 0.35;
+                } else if (name === 'Mat_Alpine_Water') {
+                  stdMat.roughness = 0.05;
+                  stdMat.metalness = 0.15;
+                }
+
+                if (name !== 'Mat_Alpine_Water' && !name.includes('Water') && stdMat.roughness !== undefined && stdMat.roughness < 0.22) {
+                  stdMat.roughness = 0.28;
+                }
+              });
+            }
+          }
+        });
+        scene.add(arenaObj);
+        arenaModelRef.current = arenaObj;
+      }, undefined, (err) => {
+        console.error(`Failed to load arena ${arenaDef.name}:`, err);
       });
-      scene.add(arenaObj);
-      arenaModelRef.current = arenaObj;
-    }, undefined, (err) => {
-      console.error(`Failed to load arena ${arenaDef.name}:`, err);
-    });
+    }
 
     // 5. Load Fighters (initially hidden until arrival sequence at t >= 1.4s)
     const p1 = new Character3DFighter(resolvedP1, 'left', loader);
@@ -1653,6 +2193,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     (window as any).__setCameraPreset = (preset: CameraPreset) => setCameraPresetByIdRef.current(preset);
     (window as any).__completeIntro = () => completeIntroRef.current();
     (window as any).__triggerHit = (side: 'left' | 'right', severity: 'light' | 'heavy' = 'light') => {
+      if (side === 'left' && (window as any).__muteOpponent) return;
       const fighter = side === 'left' ? p1FighterRef.current : p2FighterRef.current;
       if (!fighter) return;
       if (severity === 'light') fighter.playHitLight();
@@ -1683,9 +2224,16 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         timer: impactDelay,
         damage,
         combo,
+        isAlt: fighter.currentAttackIsAlt,
       });
     };
-    (window as any).__triggerAttackAtPeak = (side: 'left' | 'right', tier: 'jab' | 'kick' | 'heavy' | 'weapon', damage?: number, combo?: number) => {
+    (window as any).__triggerAttackAtPeak = (
+      side: 'left' | 'right',
+      tier: 'jab' | 'kick' | 'heavy' | 'weapon',
+      damage?: number,
+      combo?: number,
+      variant?: 'A' | 'B'
+    ) => {
       const attacker = side === 'left' ? p1FighterRef.current : p2FighterRef.current;
       const defender = side === 'left' ? p2FighterRef.current : p1FighterRef.current;
       const defenderSide = side === 'left' ? 'right' : 'left';
@@ -1695,42 +2243,53 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       attacker.resetRecoil();
       defender.resetRecoil();
 
-      if (tier === 'jab') attacker.playJab();
-      else if (tier === 'kick') attacker.playKick();
-      else if (tier === 'heavy') attacker.playHeavy();
-      else attacker.playWeapon();
+      if (tier === 'jab') attacker.playJab(variant);
+      else if (tier === 'kick') attacker.playKick(variant);
+      else if (tier === 'heavy') attacker.playHeavy(variant);
+      else attacker.playWeapon(variant);
 
       const delay = attacker.getImpactDelay(tier);
       attacker.update(delay, 1.0);
 
       const severity = tier === 'jab' ? 'light' : 'heavy';
-      executeHitImpact(defenderSide, severity, damage, combo, tier);
+      executeHitImpact(defenderSide, severity, damage, combo, tier, attacker.currentAttackIsAlt);
 
       (window as any).__freezeFighters = true;
     };
     (window as any).__setCharacterSkins = (newP1Id?: string, newP2Id?: string) => {
       const ldr = new GLTFLoader();
-      if (newP1Id && p1FighterRef.current) {
-        scene.remove(p1FighterRef.current.group);
-        p1FighterRef.current.dispose();
-        const newP1 = new Character3DFighter(newP1Id, 'left', ldr);
-        newP1.baseY = arenaDef.fighterFloorY;
-        newP1.group.position.y = arenaDef.fighterFloorY;
-        newP1.setEntranceProgress(1.0, resolvedArenaId);
-        scene.add(newP1.group);
-        p1FighterRef.current = newP1;
-        (window as any).__p1 = newP1;
+      ldr.setMeshoptDecoder(MeshoptDecoder);
+      if (newP1Id) {
+        const resolvedP1 = resolveCharacterId(newP1Id);
+        if (!p1FighterRef.current || p1FighterRef.current.profile.id !== resolvedP1) {
+          if (p1FighterRef.current) {
+            scene.remove(p1FighterRef.current.group);
+            p1FighterRef.current.dispose();
+          }
+          const newP1 = new Character3DFighter(resolvedP1, 'left', ldr);
+          newP1.baseY = arenaDef.fighterFloorY;
+          newP1.group.position.y = arenaDef.fighterFloorY;
+          newP1.setEntranceProgress(1.0, resolvedArenaId);
+          scene.add(newP1.group);
+          p1FighterRef.current = newP1;
+          (window as any).__p1 = newP1;
+        }
       }
-      if (newP2Id && p2FighterRef.current) {
-        scene.remove(p2FighterRef.current.group);
-        p2FighterRef.current.dispose();
-        const newP2 = new Character3DFighter(newP2Id, 'right', ldr);
-        newP2.baseY = arenaDef.fighterFloorY;
-        newP2.group.position.y = arenaDef.fighterFloorY;
-        newP2.setEntranceProgress(1.0, resolvedArenaId);
-        scene.add(newP2.group);
-        p2FighterRef.current = newP2;
-        (window as any).__p2 = newP2;
+      if (newP2Id) {
+        const resolvedP2 = resolveCharacterId(newP2Id);
+        if (!p2FighterRef.current || p2FighterRef.current.profile.id !== resolvedP2) {
+          if (p2FighterRef.current) {
+            scene.remove(p2FighterRef.current.group);
+            p2FighterRef.current.dispose();
+          }
+          const newP2 = new Character3DFighter(resolvedP2, 'right', ldr);
+          newP2.baseY = arenaDef.fighterFloorY;
+          newP2.group.position.y = arenaDef.fighterFloorY;
+          newP2.setEntranceProgress(1.0, resolvedArenaId);
+          scene.add(newP2.group);
+          p2FighterRef.current = newP2;
+          (window as any).__p2 = newP2;
+        }
       }
       if (p1FighterRef.current && p2FighterRef.current) {
         p1FighterRef.current.setOpponent(p2FighterRef.current);
@@ -1803,7 +2362,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         imp.timer -= delta;
         if (imp.timer <= 0) {
           pending.splice(i, 1);
-          executeHitImpact(imp.defenderSide, imp.severity, imp.damage, imp.combo, imp.tier);
+          executeHitImpact(imp.defenderSide, imp.severity, imp.damage, imp.combo, imp.tier, imp.isAlt);
         }
       }
 
@@ -1817,8 +2376,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         fighterDelta = 0;
       }
 
-      // Update fighters (frozen during hitstop)
-      if (p1FighterRef.current) {
+      // Update fighters (frozen during hitstop or freeze flag)
+      if (p1FighterRef.current && !(window as any).__freezeFighters) {
         p1FighterRef.current.update(fighterDelta, elapsedTotal);
         if (p1FighterRef.current.getState() === 'ko') {
           const yDrop = Math.max(0, -(p1FighterRef.current.meshObject?.position.y ?? 0));
@@ -1827,7 +2386,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           p1FighterRef.current.group.position.y = arenaDef.fighterFloorY;
         }
       }
-      if (p2FighterRef.current) {
+      if (p2FighterRef.current && !(window as any).__freezeFighters) {
         p2FighterRef.current.update(fighterDelta, elapsedTotal);
         if (p2FighterRef.current.getState() === 'ko') {
           const yDrop = Math.max(0, -(p2FighterRef.current.meshObject?.position.y ?? 0));
@@ -1891,9 +2450,47 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           continue;
         }
         const prog = sw.age / sw.maxAge;
-        const s = THREE.MathUtils.lerp(0.25, sw.targetScale, prog);
+        if (sw.vx) {
+          sw.mesh.position.x += sw.vx * delta;
+        }
+        const s = THREE.MathUtils.lerp(sw.startScale, sw.targetScale, prog);
         sw.mesh.scale.setScalar(s);
         sw.material.opacity = Math.max(0, 0.95 * (1.0 - prog));
+      }
+
+      const gf = groundFissureRef.current;
+      if (gf.active && gf.group) {
+        gf.age += delta;
+        if (gf.age >= gf.maxAge) {
+          gf.active = false;
+          gf.group.visible = false;
+        } else {
+          const growP = Math.min(1.0, gf.age / 0.14);
+          const fadeP = gf.age > 0.38 ? (gf.age - 0.38) / (gf.maxAge - 0.38) : 0;
+          gf.group.scale.set(THREE.MathUtils.lerp(0.25, 1.05, growP), THREE.MathUtils.lerp(0.6, 1.0, growP), 1.0);
+          gf.materials.forEach((m) => {
+            m.opacity = Math.max(0, 0.95 * (1.0 - fadeP));
+          });
+        }
+      }
+
+      const tb = thunderBlastRef.current;
+      if (tb.active && tb.group) {
+        tb.age += delta;
+        if (tb.age >= tb.maxAge) {
+          tb.active = false;
+          tb.group.visible = false;
+        } else {
+          const growP = Math.min(1.0, tb.age / 0.25);
+          const fadeP = tb.age > 0.38 ? (tb.age - 0.38) / (tb.maxAge - 0.38) : 0;
+          tb.group.position.x += tb.vx * delta;
+          const sc = THREE.MathUtils.lerp(0.65, 1.55, growP);
+          tb.group.scale.setScalar(sc);
+          const fade = Math.max(0, 1.0 - fadeP);
+          tb.materials.forEach((m) => {
+            m.opacity = 0.92 * fade;
+          });
+        }
       }
 
       // CINEMATIC SHOWCASE & MAP-SPECIFIC ENTRANCE DIRECTOR
@@ -2112,15 +2709,14 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           camera.updateProjectionMatrix();
           camera.lookAt(currentCamLookAt.current);
         }
-        // ACT 4: Standoff Camera Return & Synchronized 3-2-1 Countdown (5.5s - 7.5s)
-        else if (currentAct === 'standoff') {
+        // ACT 4: Standoff Camera Return (5.5s - 6.2s), then hand off to synchronized 3-2-1 countdown
+        else if (currentAct === 'standoff' && t < 6.2) {
           if (!hasLoggedCountdownStart.current) {
             hasLoggedCountdownStart.current = true;
-            console.log(`[COUNTDOWN_START] Arena countdown started: map=${resolvedArenaId} count=3 timestamp=${new Date().toISOString()}`);
           }
           setActiveFighterBanner(null);
 
-          const p = Math.min((t - 5.5) / 1.0, 1.0);
+          const p = Math.min((t - 5.5) / 0.7, 1.0);
           const easeP = easeInOutCubic(p);
           const tPos = targetCamPos.current;
           const tLook = targetCamLookAt.current;
@@ -2144,12 +2740,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           }
           camera.updateProjectionMatrix();
           camera.lookAt(currentCamLookAt.current);
-
-          // Synchronized 3-2-1 Countdown (5.5-6.2s: "3", 6.2-6.9s: "2", 6.9-7.3s: "1", 7.3-7.5s: "FIGHT!")
-          const cd = getCountdownForTime(t);
-          setCountdownNum((prev) => (prev !== cd ? cd : prev));
         } else {
-          // Intro finishes, smoothly hand off to active combat mode
+          // Intro finishes, smoothly hand off to synchronized server 3-2-1 countdown
           completeIntroRef.current();
         }
       } else {
@@ -2165,12 +2757,12 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           const fighterDist = Math.abs(p1X - p2X);
 
           dynamicTrackPos.current.set(
-            targetCamPos.current.x + midX * 0.35,
+            targetCamPos.current.x + midX * 0.78,
             targetCamPos.current.y,
             targetCamPos.current.z + Math.max(0, (fighterDist - 3.0) * 0.25)
           );
           dynamicTrackLookAt.current.set(
-            targetCamLookAt.current.x + midX * 0.65,
+            targetCamLookAt.current.x + midX * 0.95,
             targetCamLookAt.current.y,
             targetCamLookAt.current.z
           );
@@ -2196,6 +2788,9 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         camera.position.x += shakeX;
         camera.position.y += shakeY;
       }
+
+      // Update active procedural stage effects (water ripples, swaying bell, quarry haul trucks, cranes)
+      proceduralStageRef.current?.update?.(delta, performance.now() * 0.001);
 
       renderer.render(scene, camera);
     };
@@ -2230,6 +2825,11 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       if (p1FighterRef.current) p1FighterRef.current.dispose();
       if (p2FighterRef.current) p2FighterRef.current.dispose();
 
+      if (proceduralStageRef.current) {
+        proceduralStageRef.current.dispose?.();
+        proceduralStageRef.current = null;
+      }
+
       p1TilePromptRef.current?.dispose();
       p1TilePromptRef.current = null;
       p2TilePromptRef.current?.dispose();
@@ -2244,6 +2844,20 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         sw.material.dispose();
         scene.remove(sw.mesh);
       });
+      trenchGeo.dispose();
+      coreGeo.dispose();
+      spikeGeo.dispose();
+      trenchMat.dispose();
+      coreMat.dispose();
+      scene.remove(fissureGroup);
+      groundFissureRef.current = { active: false, group: null, materials: [], age: 0, maxAge: 0.72 };
+      sonicTorusGeo.dispose();
+      sonicConeGeo.dispose();
+      sonicOuterMat.dispose();
+      sonicInnerMat.dispose();
+      sonicConeMat.dispose();
+      scene.remove(thunderGroup);
+      thunderBlastRef.current = { active: false, group: null, ring1: null, ring2: null, cone: null, materials: [], age: 0, maxAge: 0.45, vx: 0 };
       hitParticlesRef.current = [];
       hitShockwavesRef.current = [];
       floatingTextRef.current?.dispose();
@@ -2258,13 +2872,60 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       delete (window as any).__completeIntro;
 
       if (rendererRef.current) {
+        try {
+          rendererRef.current.forceContextLoss?.();
+        } catch {}
         rendererRef.current.dispose();
+        rendererRef.current = null;
       }
+      envRT.dispose();
+      pmremGenerator.dispose();
       if (sceneRef.current) {
         sceneRef.current.clear();
       }
     };
-  }, [arenaDef, isBotMatch, p1CharId, p2CharId, resolvedArenaId, resolvedP1, resolvedP2]);
+  }, [arenaDef, isBotMatch, resolvedArenaId]);
+
+  // Swap character skins in-place without tearing down the WebGLRenderer or arena
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+
+    if (!p1FighterRef.current || p1FighterRef.current.profile.id !== resolvedP1) {
+      if (p1FighterRef.current) {
+        scene.remove(p1FighterRef.current.group);
+        p1FighterRef.current.dispose();
+      }
+      const p1 = new Character3DFighter(resolvedP1, 'left', loader);
+      p1.baseY = arenaDef.fighterFloorY;
+      p1.group.position.y = arenaDef.fighterFloorY;
+      p1.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
+      scene.add(p1.group);
+      p1FighterRef.current = p1;
+      (window as any).__p1 = p1;
+    }
+
+    if (!p2FighterRef.current || p2FighterRef.current.profile.id !== resolvedP2) {
+      if (p2FighterRef.current) {
+        scene.remove(p2FighterRef.current.group);
+        p2FighterRef.current.dispose();
+      }
+      const p2 = new Character3DFighter(resolvedP2, 'right', loader);
+      p2.baseY = arenaDef.fighterFloorY;
+      p2.group.position.y = arenaDef.fighterFloorY;
+      p2.setEntranceProgress(isIntroCompleteRef.current ? 1.0 : 0.0, resolvedArenaId);
+      scene.add(p2.group);
+      p2FighterRef.current = p2;
+      (window as any).__p2 = p2;
+    }
+
+    if (p1FighterRef.current && p2FighterRef.current) {
+      p1FighterRef.current.setOpponent(p2FighterRef.current);
+      p2FighterRef.current.setOpponent(p1FighterRef.current);
+    }
+  }, [resolvedP1, resolvedP2, arenaDef.fighterFloorY, resolvedArenaId]);
 
   const activePreset = CAMERA_PRESETS[activePresetIndex % CAMERA_PRESETS.length];
   const nextPreset = CAMERA_PRESETS[(activePresetIndex + 1) % CAMERA_PRESETS.length];
@@ -2272,7 +2933,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       {/* 3D WebGL Canvas */}
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <div ref={containerRef} data-testid="three-canvas-container" style={{ width: '100%', height: '100%' }} />
 
       {/* In-Game Interactive Camera Switcher Widget (Available in Combat) */}
       {(isIntroComplete || isIntroSkipped || introAct === 'combat') && (
@@ -2566,36 +3227,43 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
             </div>
           )}
 
-          {/* Bottom Center: Standoff 3... 2... 1... Countdown (Act 4) */}
-          {countdownNum && (
-            <div
-              data-testid="countdown-display"
-              style={{
-                alignSelf: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                marginBottom: '40px',
-              }}
-            >
-              <div
-                data-testid="countdown-number"
-                style={{
-                  fontSize: countdownNum === 'FIGHT!' ? '5.5rem' : '7.5rem',
-                  fontWeight: 900,
-                  color: countdownNum === 'FIGHT!' ? '#22c55e' : '#f8fafc',
-                  textShadow: countdownNum === 'FIGHT!' ? '0 0 40px #22c55e, 0 0 80px #22c55e' : `0 0 30px ${arenaDef.themeColor}`,
-                  fontFamily: 'var(--font-mono, monospace)',
-                  lineHeight: 1,
-                  letterSpacing: countdownNum === 'FIGHT!' ? '4px' : '0px',
-                }}
-              >
-                {countdownNum}
-              </div>
-            </div>
-          )}
         </div>
       )}
+
+      {/* Synchronized 3... 2... 1... FIGHT! Countdown Overlay (runs after both players finish/skip intro) */}
+      {(countdownValue !== undefined ? countdownValue : countdownNum) && (() => {
+        const activeCountdown = countdownValue !== undefined ? countdownValue : countdownNum;
+        return (
+          <div
+            data-testid="countdown-display"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 25,
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              data-testid="countdown-number"
+              style={{
+                fontSize: activeCountdown === 'FIGHT!' ? '5.5rem' : '7.5rem',
+                fontWeight: 900,
+                color: activeCountdown === 'FIGHT!' ? '#22c55e' : '#f8fafc',
+                textShadow: activeCountdown === 'FIGHT!' ? '0 0 40px #22c55e, 0 0 80px #22c55e' : `0 0 30px ${arenaDef.themeColor}`,
+                fontFamily: 'var(--font-mono, monospace)',
+                lineHeight: 1,
+                letterSpacing: activeCountdown === 'FIGHT!' ? '4px' : '0px',
+              }}
+            >
+              {activeCountdown}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 });

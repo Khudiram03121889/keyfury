@@ -11,10 +11,10 @@ import {
 
 describe('Character Registry & Definitions', () => {
   const EXPECTED_CHARACTER_IDS: CharacterId[] = [
-    'shadow_ronin',
-    'cyber_valkyrie',
-    'volt_shinobi',
-    'void_assassin'
+    'ironman',
+    'captain_america',
+    'thor',
+    'hulk'
   ];
 
   it('contains all 4 core fighters in CHARACTER_REGISTRY', () => {
@@ -35,8 +35,8 @@ describe('Character Registry & Definitions', () => {
     }
   });
 
-  it('has DEFAULT_CHARACTER_ID set to shadow_ronin', () => {
-    expect(DEFAULT_CHARACTER_ID).toBe('shadow_ronin');
+  it('has DEFAULT_CHARACTER_ID set to ironman', () => {
+    expect(DEFAULT_CHARACTER_ID).toBe('ironman');
   });
 
   describe('Attribute Integrity & Bounds', () => {
@@ -139,26 +139,26 @@ describe('Character Registry & Definitions', () => {
       }
     });
 
-    it('falls back safely to default character (shadow_ronin) for null or undefined', () => {
+    it('falls back safely to default character (ironman) for null or undefined', () => {
       const nullResult = getCharacterDefinition(null);
-      expect(nullResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(nullResult).toEqual(CHARACTER_REGISTRY.ironman);
 
       const undefinedResult = getCharacterDefinition(undefined);
-      expect(undefinedResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(undefinedResult).toEqual(CHARACTER_REGISTRY.ironman);
 
       const emptyResult = getCharacterDefinition('');
-      expect(emptyResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(emptyResult).toEqual(CHARACTER_REGISTRY.ironman);
     });
 
     it('falls back safely to default character for unknown or invalid IDs', () => {
       const unknownResult = getCharacterDefinition('unknown_fighter_id');
-      expect(unknownResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(unknownResult).toEqual(CHARACTER_REGISTRY.ironman);
 
       const injectedResult = getCharacterDefinition('__proto__');
-      expect(injectedResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(injectedResult).toEqual(CHARACTER_REGISTRY.ironman);
 
       const randomResult = getCharacterDefinition('cyber_ninja_999');
-      expect(randomResult).toEqual(CHARACTER_REGISTRY.shadow_ronin);
+      expect(randomResult).toEqual(CHARACTER_REGISTRY.ironman);
     });
   });
 
@@ -171,7 +171,7 @@ describe('Character Registry & Definitions', () => {
 
     it('returns false for invalid string values', () => {
       expect(isValidCharacterId('random_string')).toBe(false);
-      expect(isValidCharacterId('shadow-ronin')).toBe(false); // kebab-case instead of snake_case
+      expect(isValidCharacterId('iron-man')).toBe(false); // kebab-case instead of snake_case
       expect(isValidCharacterId('')).toBe(false);
       expect(isValidCharacterId('toString')).toBe(false);
       expect(isValidCharacterId('__proto__')).toBe(false);
@@ -182,7 +182,7 @@ describe('Character Registry & Definitions', () => {
       expect(isValidCharacterId(undefined)).toBe(false);
       expect(isValidCharacterId(123)).toBe(false);
       expect(isValidCharacterId({})).toBe(false);
-      expect(isValidCharacterId(['shadow_ronin'])).toBe(false);
+      expect(isValidCharacterId(['ironman'])).toBe(false);
       expect(isValidCharacterId(true)).toBe(false);
     });
   });
