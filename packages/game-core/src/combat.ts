@@ -17,7 +17,8 @@ export const MATCH_RULES = {
   COMBO_OVERDRIVE_BONUS: 3,
   MAX_COMBO_BONUS: 3, // Max combo bonus achievable at Overdrive tier
   ERROR_HEALTH_PENALTY: 2, // Backend health penalty per typing error
-  MAX_INPUTS_PER_SECOND: 60,
+  MAX_INPUTS_PER_SECOND: 25,
+  WORD_LOOKAHEAD_BUFFER: 10,
   TYPO_STUN_DURATION_MS: 0, // 0ms input lockout: instantaneous re-type and fluid rhythm
   // Practice AI should leave a real player enough time to read a prompt and
   // respond. It still follows the exact same server-side key and damage rules.

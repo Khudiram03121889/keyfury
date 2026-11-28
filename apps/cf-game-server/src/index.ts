@@ -4,7 +4,14 @@ export { DuelRoomDO } from './DuelRoomDO.js';
 export { MatchmakerDO } from './MatchmakerDO.js';
 
 function corsHeaders(origin: string | null, allowedOrigin?: string): HeadersInit {
-  const allow = !allowedOrigin || allowedOrigin === '*' ? (origin || '*') : allowedOrigin;
+  if (!allowedOrigin || allowedOrigin === '*') {
+    return {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    };
+  }
+  const allow = origin === allowedOrigin ? origin : allowedOrigin;
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -70,8 +77,8 @@ export default {
 
     if (url.pathname.startsWith('/ws/')) {
       const roomId = url.pathname.slice(4).split('/')[0];
-      if (!roomId) {
-        return new Response('Missing roomId', { status: 400, headers });
+      if (!roomId || !/^[A-Za-z0-9_-]{4,64}$/.test(roomId)) {
+        return new Response('Invalid or missing roomId', { status: 400, headers });
       }
       const doUrl = new URL(request.url);
       doUrl.searchParams.set('roomId', roomId);

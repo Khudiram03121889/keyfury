@@ -139,10 +139,14 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDefinition> = {
 export const DEFAULT_ARENA_ID: ArenaId = 'cyber_rooftop';
 
 export function getArenaDefinition(id?: string | null): ArenaDefinition {
-  if (id && id in ARENA_REGISTRY) {
+  if (id && Object.prototype.hasOwnProperty.call(ARENA_REGISTRY, id)) {
     return ARENA_REGISTRY[id as ArenaId];
   }
   return ARENA_REGISTRY[DEFAULT_ARENA_ID];
+}
+
+export function isValidArenaId(id: unknown): id is ArenaId {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ARENA_REGISTRY, id);
 }
 
 export function getAllArenas(): ArenaDefinition[] {

@@ -459,7 +459,9 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
 
   const attachRoomListeners = (rm: Room) => {
     setRoom(rm);
-    (window as any).__colyseusRoom = rm;
+    if (import.meta.env.DEV) {
+      (window as any).__colyseusRoom = rm;
+    }
 
     rm.onStateChange((state: any) => {
       if (

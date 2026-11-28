@@ -75,7 +75,9 @@ export const MatchPage: React.FC<MatchPageProps> = ({
   }, [is3DMode, assetsReady, isIntroComplete, handleIntroComplete]);
 
   useEffect(() => {
-    (window as any).__colyseusRoom = room;
+    if (import.meta.env.DEV) {
+      (window as any).__colyseusRoom = room;
+    }
   }, [room]);
 
   const [matchState, setMatchState] = useState<any>(() => room?.state || null);
@@ -1068,7 +1070,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
             data-testid="top-hud-portrait"
             style={{
               position: 'absolute',
-              top: 'env(safe-area-inset-top, 6px)',
+              top: 'max(env(safe-area-inset-top, 0px), 24px)',
               left: '8px',
               right: '8px',
               height: '36px',

@@ -410,6 +410,8 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                     onClick={() => {
                       soundManager.playClick();
                       setFocusedId(char.id);
+                      onSelectCharacter(char.id);
+                      saveSelectedCharacter(char.id);
                     }}
                     onDoubleClick={() => handleConfirmSelection(char.id)}
                     style={{
@@ -479,19 +481,22 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                     </div>
 
                     {/* Portrait Avatar */}
-                    <div style={{
-                      width: '74px',
-                      height: '74px',
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      marginTop: '6px',
-                      marginBottom: '8px',
-                      backgroundColor: 'rgba(10, 15, 26, 0.8)',
-                      border: `1px solid ${isFocused ? char.theme.primaryColor : 'rgba(255, 255, 255, 0.15)'}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}>
+                    <div
+                      className="char-roster-avatar-box"
+                      style={{
+                        width: '74px',
+                        height: '74px',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                        marginTop: '6px',
+                        marginBottom: '8px',
+                        backgroundColor: 'rgba(10, 15, 26, 0.8)',
+                        border: `1px solid ${isFocused ? char.theme.primaryColor : 'rgba(255, 255, 255, 0.15)'}`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
                       <img
                         src={portraitSrc}
                         alt={char.name}
@@ -721,7 +726,7 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
 
         {/* Modal Footer Controls */}
         <div style={{
-          padding: '14px 24px',
+          padding: '12px 18px max(env(safe-area-inset-bottom, 0px), 14px) 18px',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           backgroundColor: 'rgba(15, 23, 42, 0.95)',
           display: 'flex',
@@ -731,11 +736,11 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
           gap: '10px',
           flexShrink: 0
         }}>
-          <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+          <span className="desktop-only-text" style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
             Press <span className="kbd-badge">Enter</span> to confirm selection.
           </span>
 
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '10px', width: 'auto', flex: 1, justifyContent: 'flex-end' }}>
             <button
               type="button"
               className="btn-secondary"

@@ -471,9 +471,12 @@ body {
 /* Responsive Modal Card Bounds */
 @media (max-width: 640px) {
   .modal-dialog-content {
-    max-width: 95vw !important;
-    max-height: calc(100vh - 24px) !important;
-    padding: 20px 16px !important;
+    max-width: 100vw !important;
+    width: 100% !important;
+    max-height: 94dvh !important;
+    border-radius: 20px 20px 0 0 !important;
+    padding: 16px 14px max(env(safe-area-inset-bottom, 0px), 16px) 14px !important;
+    margin: 0 !important;
   }
 }
 
@@ -493,16 +496,26 @@ body {
 
 @media (max-width: 640px) {
   .modal-overlay-wrapper {
-    padding: 8px 6px;
-    align-items: flex-end;
+    padding: 0 !important;
+    align-items: flex-end !important;
   }
   
   .char-modal-dialog,
   .arena-modal-dialog {
     max-width: 100vw !important;
     width: 100% !important;
-    max-height: 94vh !important;
-    border-radius: 20px 20px 12px 12px !important;
+    max-height: 94dvh !important;
+    border-radius: 20px 20px 0 0 !important;
+    margin: 0 !important;
+  }
+
+  .char-roster-avatar-box {
+    width: 62px !important;
+    height: 62px !important;
+  }
+
+  .desktop-only-text {
+    display: none !important;
   }
 }
 

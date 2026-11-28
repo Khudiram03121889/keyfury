@@ -643,24 +643,18 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
         .single();
 
       if (!error && data) {
-        // ponytail: merge localStorage cosmetic & MMR overrides so profile changes appear immediately
-        // even if Supabase update was slow or RLS blocked the anonymous write
+        // Server DB is authoritative for ranking and match statistics; localStorage only supplies cosmetic fallbacks
         const localAvatar = localStorage.getItem('keyfury_avatar');
         const localTheme = localStorage.getItem('keyfury_theme');
         const localName = localStorage.getItem('keyfury_guest_name');
-        const savedProfileStr = localStorage.getItem(`keyfury_profile_${targetId}`);
-        let savedProfileObj: any = null;
-        if (savedProfileStr) {
-          try { savedProfileObj = JSON.parse(savedProfileStr); } catch (_e) {}
-        }
 
-        let mmr = typeof savedProfileObj?.mmr === 'number' ? savedProfileObj.mmr : (data.mmr ?? 1000);
-        let matchesPlayed = typeof savedProfileObj?.matchesPlayed === 'number' ? Math.max(savedProfileObj.matchesPlayed, data.matches_played ?? 0) : (data.matches_played ?? 0);
-        let wins = typeof savedProfileObj?.wins === 'number' ? Math.max(savedProfileObj.wins, data.wins ?? 0) : (data.wins ?? 0);
-        let losses = typeof savedProfileObj?.losses === 'number' ? Math.max(savedProfileObj.losses, data.losses ?? 0) : (data.losses ?? 0);
-        let avgWpm = typeof savedProfileObj?.avgWpm === 'number' && savedProfileObj.avgWpm > 0 ? savedProfileObj.avgWpm : (Number(data.avg_wpm) || 0);
-        let peakWpm = typeof savedProfileObj?.peakWpm === 'number' ? Math.max(savedProfileObj.peakWpm, Number(data.peak_wpm) || 0) : (Number(data.peak_wpm) || 0);
-        let accuracy = typeof savedProfileObj?.accuracy === 'number' && savedProfileObj.accuracy > 0 ? savedProfileObj.accuracy : (Number(data.accuracy) || 0);
+        const mmr = data.mmr ?? 1000;
+        const matchesPlayed = data.matches_played ?? 0;
+        const wins = data.wins ?? 0;
+        const losses = data.losses ?? 0;
+        const avgWpm = Number(data.avg_wpm) || 0;
+        const peakWpm = Number(data.peak_wpm) || 0;
+        const accuracy = Number(data.accuracy) || 0;
 
         const isGuestUser = data.is_guest ?? false;
         // For registered users, data.display_name from DB is the primary source of truth
@@ -796,7 +790,6 @@ export async function updateUserProfile(
     if (updates.bio !== undefined) payload.bio = updates.bio;
     if (updates.keycapTheme !== undefined) payload.keycap_theme = updates.keycapTheme;
     if (updates.accentColor !== undefined) payload.accent_color = updates.accentColor;
-    if (updates.isGuest !== undefined) payload.is_guest = updates.isGuest;
 
     const { error } = await supabase.from('profiles').upsert([payload]);
     if (error) {
@@ -825,19 +818,13 @@ export async function getLeaderboard(limit = 100, offset = 0): Promise<UserProfi
 
       if (!error && data && data.length > 0) {
         const mapped = data.map((row) => {
-          const savedStr = localStorage.getItem(`keyfury_profile_${row.id}`);
-          let savedObj: any = null;
-          if (savedStr) {
-            try { savedObj = JSON.parse(savedStr); } catch (_e) {}
-          }
-
-          const mmr = typeof savedObj?.mmr === 'number' ? savedObj.mmr : (row.mmr ?? 1000);
-          const wins = typeof savedObj?.wins === 'number' ? Math.max(savedObj.wins, row.wins ?? 0) : (row.wins ?? 0);
-          const losses = typeof savedObj?.losses === 'number' ? Math.max(savedObj.losses, row.losses ?? 0) : (row.losses ?? 0);
-          const matchesPlayed = typeof savedObj?.matchesPlayed === 'number' ? Math.max(savedObj.matchesPlayed, row.matches_played ?? (wins + losses)) : (row.matches_played ?? (wins + losses));
-          const avgWpm = typeof savedObj?.avgWpm === 'number' && savedObj.avgWpm > 0 ? savedObj.avgWpm : (row.avg_wpm ? Number(row.avg_wpm) : 0);
-          const peakWpm = typeof savedObj?.peakWpm === 'number' ? Math.max(savedObj.peakWpm, Number(row.peak_wpm) || 0) : (row.peak_wpm ? Number(row.peak_wpm) : 0);
-          const accuracy = typeof savedObj?.accuracy === 'number' && savedObj.accuracy > 0 ? savedObj.accuracy : (row.accuracy ? Number(row.accuracy) : 0);
+          const mmr = row.mmr ?? 1000;
+          const wins = row.wins ?? 0;
+          const losses = row.losses ?? 0;
+          const matchesPlayed = row.matches_played ?? (wins + losses);
+          const avgWpm = row.avg_wpm ? Number(row.avg_wpm) : 0;
+          const peakWpm = row.peak_wpm ? Number(row.peak_wpm) : 0;
+          const accuracy = row.accuracy ? Number(row.accuracy) : 0;
 
           return {
             id: row.id,
@@ -1102,25 +1089,7 @@ export async function saveMatchStats(
   currentHistory.unshift(matchItem);
   localStorage.setItem(`keyfury_history_${userId}`, JSON.stringify(currentHistory.slice(0, 50)));
 
-  // Persist to Supabase database match_players table if available (non-blocking)
-  if (supabase) {
-    void (async () => {
-      try {
-        await supabase.from('match_players').insert([{
-          profile_id: userId,
-          match_id: matchItem.match_id,
-          result: matchItem.result,
-          final_health: matchItem.final_health,
-          accepted_wpm: matchItem.accepted_wpm,
-          accuracy: matchItem.accuracy,
-          highest_combo: matchItem.highest_combo,
-          words_completed: matchItem.words_completed,
-          joined_at: matchItem.joined_at,
-          opponent_name: matchItem.opponent_name
-        }]);
-      } catch (_e) {}
-    })();
-  }
+  // Authoritative DB writes to match_players, profiles MMR, and user_achievements are handled server-side via service_role.
 
   // Update profile metrics locally & remotely for all accounts
   const currentProfile = await getUserProfile(userId);
@@ -1191,25 +1160,6 @@ export async function saveMatchStats(
       localStorage.setItem('keyfury_user_accounts', JSON.stringify(localAccounts));
     }
   } catch (_e) {}
-
-  if (supabase) {
-    void (async () => {
-      try {
-        await supabase.from('profiles').update({
-          mmr: newMmr,
-          matches_played: updatedMatches,
-          wins: updatedWins,
-          losses: updatedLosses,
-          avg_wpm: updatedAvg,
-          peak_wpm: updatedPeak,
-          accuracy: updatedAcc,
-          rank_tier: newTier,
-          rank_division: 'I',
-          last_seen_at: new Date().toISOString()
-        }).eq('id', userId);
-      } catch (_e) {}
-    })();
-  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('keyfury_stats_updated', { detail: updatedProfile }));
@@ -1304,21 +1254,6 @@ export async function saveMatchStats(
   });
 
   localStorage.setItem(`keyfury_achievements_${userId}`, JSON.stringify(updatedAchievements));
-
-  if (supabase) {
-    void (async () => {
-      try {
-        const batchAchievements = updatedAchievements.map((ua) => ({
-          profile_id: userId,
-          achievement_id: ua.achievementId,
-          progress: ua.progress,
-          unlocked: ua.unlocked,
-          unlocked_at: ua.unlockedAt
-        }));
-        await supabase.from('user_achievements').upsert(batchAchievements);
-      } catch (_e) {}
-    })();
-  }
 
   return { newAchievements: newlyUnlocked };
 }

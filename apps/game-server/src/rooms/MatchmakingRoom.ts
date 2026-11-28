@@ -1,7 +1,7 @@
 import { Room, Client } from 'colyseus';
 import { Schema, type, MapSchema } from '@colyseus/schema';
 import { RankedQueueOptions } from '@keyfury/protocol';
-import { supabaseServer } from '../services/supabase.js';
+import { supabaseServer, fetchAuthoritativeProfile } from '../services/supabase.js';
 import { RankedMatchmaker, RankedQueueEntry } from '../matchmaking/RankedMatchmaker.js';
 
 export class QueuePlayerState extends Schema {
@@ -35,7 +35,8 @@ export class MatchmakingRoom extends Room<MatchmakingRoomState> {
       if (error || !data?.user) {
         throw new Error('Unauthorized: Invalid JWT token');
       }
-      return { user: data.user, userId: data.user.id };
+      const profile = await fetchAuthoritativeProfile(data.user.id);
+      return { user: data.user, userId: data.user.id, profile };
     }
     return true;
   }
@@ -48,11 +49,12 @@ export class MatchmakingRoom extends Room<MatchmakingRoomState> {
 
   onJoin(client: Client, options: RankedQueueOptions) {
     const authUserId = (client.auth as any)?.userId;
-    // Security Fix: Only use profileId from authenticated JWT session; fallback to guest ID for unauthenticated connections
+    const authProfile = (client.auth as any)?.profile as { displayName?: string; mmr: number; matchesPlayed: number } | undefined;
+    // Security Fix: Only use profileId & MMR from authenticated JWT session; fallback to guest defaults for unauthenticated connections
     const profileId = authUserId || `guest-${client.sessionId}`;
-    const displayName = options.displayName || `Challenger ${Math.floor(Math.random() * 900 + 100)}`;
-    const mmr = options.mmr ?? 1000;
-    const level = Math.max(1, options.level ?? 1);
+    const displayName = options.displayName || authProfile?.displayName || `Challenger ${Math.floor(Math.random() * 900 + 100)}`;
+    const mmr = authProfile ? authProfile.mmr : 1000;
+    const level = authProfile ? Math.max(1, Math.floor(authProfile.mmr / 200)) : 1;
     const arenaId = options.arenaId || 'highland_sanctuary';
     const now = Date.now();
 

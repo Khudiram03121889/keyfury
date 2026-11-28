@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { computeMatchAchievementUpdates } from '@keyfury/game-core';
 
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -25,6 +26,9 @@ export interface MatchPersistencePayload {
     winner_profile_id?: string;
     end_reason: 'time' | 'knockout' | 'forfeit' | 'disconnect' | 'draw';
     integrity_status: 'normal' | 'flagged' | 'forfeit';
+    is_ranked?: boolean;
+    is_bot_match?: boolean;
+    bot_difficulty?: string;
   };
   players: Array<{
     profile_id: string;
@@ -51,6 +55,28 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export function isValidUuid(id: string | undefined | null): boolean {
   if (!id) return false;
   return UUID_REGEX.test(id);
+}
+
+export async function fetchAuthoritativeProfile(
+  userId: string
+): Promise<{ displayName?: string; mmr: number; matchesPlayed: number }> {
+  if (!supabaseServer || !isValidUuid(userId)) {
+    return { mmr: 1000, matchesPlayed: 0 };
+  }
+  try {
+    const { data } = await supabaseServer
+      .from('profiles')
+      .select('display_name, mmr, matches_played')
+      .eq('id', userId)
+      .maybeSingle();
+    return {
+      displayName: data?.display_name || undefined,
+      mmr: typeof data?.mmr === 'number' ? data.mmr : 1000,
+      matchesPlayed: typeof data?.matches_played === 'number' ? data.matches_played : 0
+    };
+  } catch {
+    return { mmr: 1000, matchesPlayed: 0 };
+  }
 }
 
 export async function updatePlayerProfileMmr(profileId: string, mmrDelta: number, newMmr: number, isWin: boolean): Promise<boolean> {
@@ -90,6 +116,45 @@ export async function updatePlayerProfileMmr(profileId: string, mmrDelta: number
   }
 }
 
+async function awardAchievementsForMatch(
+  players: MatchPersistencePayload['players'],
+  match: MatchPersistencePayload['match']
+): Promise<void> {
+  if (!supabaseServer) return;
+  for (const p of players) {
+    try {
+      const { data: existing } = await supabaseServer
+        .from('user_achievements')
+        .select('achievement_id, progress, unlocked, unlocked_at')
+        .eq('profile_id', p.profile_id);
+
+      const updates = computeMatchAchievementUpdates(
+        p.profile_id,
+        {
+          result: p.result,
+          wpm: p.accepted_wpm,
+          accuracy: p.accuracy,
+          highestCombo: p.highest_combo,
+          finalHealth: p.final_health,
+          wordsCompleted: p.words_completed,
+          newMmr: p.new_mmr ?? 1000,
+          isBotMatch: match.is_bot_match,
+          botDifficulty: match.bot_difficulty
+        },
+        existing || []
+      );
+
+      if (updates.length > 0) {
+        await supabaseServer
+          .from('user_achievements')
+          .upsert(updates, { onConflict: 'profile_id,achievement_id' });
+      }
+    } catch (err) {
+      console.warn(`[SupabaseServer] Failed awarding achievements for ${p.profile_id}:`, err);
+    }
+  }
+}
+
 export async function persistMatchResult(payload: MatchPersistencePayload): Promise<boolean> {
   if (!supabaseServer) {
     console.warn('[SupabaseServer] Skipping persistence: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY missing.');
@@ -122,6 +187,9 @@ export async function persistMatchResult(payload: MatchPersistencePayload): Prom
       }
 
       console.log('[SupabaseServer] Match persisted successfully:', payload.match.id);
+      if (sanitizedMatch.integrity_status !== 'flagged') {
+        await awardAchievementsForMatch(sanitizedPlayers, sanitizedMatch);
+      }
       return true;
     } catch (err) {
       console.error('[SupabaseServer] Exception persisting match result:', err);

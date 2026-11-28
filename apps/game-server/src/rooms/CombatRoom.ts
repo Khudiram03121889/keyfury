@@ -1,5 +1,6 @@
 import { Room, Client } from 'colyseus';
 import { Schema, type, MapSchema, ArraySchema } from '@colyseus/schema';
+import crypto from 'crypto';
 import http from 'http';
 import {
   generateSeededDeck,
@@ -14,13 +15,18 @@ import {
   MATCH_RULES,
   getAllCharacters,
   DEFAULT_CHARACTER_ID,
+  isValidCharacterId,
   getRandomArenaId,
   DEFAULT_ARENA_ID,
+  isValidArenaId,
+  createAntiCheatSessionState,
+  evaluateKeystrokeAntiCheat,
+  type AntiCheatSessionState,
   type ArenaId
 } from '@keyfury/game-core';
 import { ClientMessageSchema, ServerEvent, EloResult } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
-import { supabaseServer, persistMatchResult, updatePlayerProfileMmr } from '../services/supabase.js';
+import { supabaseServer, persistMatchResult, fetchAuthoritativeProfile } from '../services/supabase.js';
 
 export class PlayerState extends Schema {
   @type('string') sessionId: string = '';
@@ -116,8 +122,7 @@ export class CombatRoom extends Room<CombatRoomState> {
   private matchDuration: number = MATCH_RULES.MATCH_DURATION_SECONDS;
   private introReadyPlayers = new Set<string>();
   private rateLimiter = new Map<string, { count: number; resetAt: number; violations: number }>();
-  private keystrokeTimes = new Map<string, number[]>();
-  private lastKeystrokeTime = new Map<string, number>();
+  private antiCheat = new Map<string, AntiCheatSessionState>();
   private eventLog: CombatEventLog[] = [];
   private matchStartedAt: number = 0;
   private matchEnded: boolean = false;
@@ -136,7 +141,8 @@ export class CombatRoom extends Room<CombatRoomState> {
           console.error('[CombatRoom] JWT verification failed:', error?.message);
           throw new Error('Unauthorized: Invalid JWT token');
         }
-        return { user: data.user, userId: data.user.id };
+        const profile = await fetchAuthoritativeProfile(data.user.id);
+        return { user: data.user, userId: data.user.id, profile };
       }
     }
     return true;
@@ -153,7 +159,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     }
 
     this.setState(new CombatRoomState());
-    this.state.matchId = this.roomId;
+    this.state.matchId = crypto.randomUUID();
     this.state.deckSeed = `deck-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
     this.state.isChallenge = !!options.isChallenge;
     this.hasBotOpponent = !!options.withBot;
@@ -212,11 +218,18 @@ export class CombatRoom extends Room<CombatRoomState> {
     return 'normal';
   }
 
+  private revealWordsUpTo(targetCount: number) {
+    const clamped = Math.min(this.words.length, Math.max(MATCH_RULES.WORD_LOOKAHEAD_BUFFER, targetCount));
+    for (let i = this.state.words.length; i < clamped; i++) {
+      this.state.words.push(this.words[i]);
+    }
+  }
+
   private generateRoomDeck() {
     const difficulty = this.getDeckDifficulty();
     this.state.words.clear();
     this.words = generateSeededDeck(this.state.deckSeed, 100, difficulty);
-    this.words.forEach((w) => this.state.words.push(w));
+    this.revealWordsUpTo(MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
     console.log(`[CombatRoom] Generated deck for room ${this.roomId} (seed=${this.state.deckSeed}, tier=${difficulty})`);
   }
 
@@ -318,14 +331,27 @@ export class CombatRoom extends Room<CombatRoomState> {
     }
 
     const authUserId = (client.auth as any)?.userId;
-    // Security Fix: Only use profileId from authenticated JWT session; fallback to guest ID for unauthenticated connections
+    const authProfile = (client.auth as any)?.profile as { displayName?: string; mmr: number; matchesPlayed: number } | undefined;
+    // Security Fix: Only use profileId & MMR from authenticated JWT session; fallback to guest defaults for unauthenticated connections
     const profileId = authUserId || `guest-${client.sessionId}`;
-    const displayName = options.displayName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
+
+    let duplicateProfile = false;
+    this.state.players.forEach((existing) => {
+      if (existing.profileId === profileId) {
+        duplicateProfile = true;
+      }
+    });
+    if (duplicateProfile) {
+      throw new Error('Duplicate profile already in room');
+    }
+
+    const rawName = (options.displayName || authProfile?.displayName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`).trim();
+    const displayName = rawName.slice(0, 32) || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
     const side = this.state.players.size === 0 ? 'left' : 'right';
-    const mmr = options.mmr ?? 1000;
-    const level = Math.max(1, options.level ?? 1);
-    const matchesPlayed = options.matchesPlayed ?? 0;
-    const characterId = options.characterId || DEFAULT_CHARACTER_ID;
+    const mmr = authProfile ? authProfile.mmr : 1000;
+    const level = authProfile ? Math.max(1, Math.floor(authProfile.mmr / 200)) : 1;
+    const matchesPlayed = authProfile ? authProfile.matchesPlayed : 0;
+    const characterId = isValidCharacterId(options.characterId) ? options.characterId : DEFAULT_CHARACTER_ID;
 
     // For matchmaking quick duels, enforce map and skill level constraints
     if (this.state.players.size === 1 && !this.state.isChallenge) {
@@ -361,6 +387,7 @@ export class CombatRoom extends Room<CombatRoomState> {
 
     this.state.players.set(client.sessionId, player);
     this.combatStates.set(client.sessionId, createInitialPlayerCombatState(client.sessionId));
+    this.antiCheat.set(client.sessionId, createAntiCheatSessionState());
 
     console.log(`[CombatRoom] Player joined: ${displayName} (${client.sessionId}) side=${side} MMR=${mmr} char=${characterId}`);
 
@@ -435,8 +462,7 @@ export class CombatRoom extends Room<CombatRoomState> {
       });
       this.broadcast('server_event', { type: 'player_disconnect', playerId: client.sessionId, gracePeriodSeconds: 0 } as ServerEvent);
       this.rateLimiter.delete(client.sessionId);
-      this.keystrokeTimes.delete(client.sessionId);
-      this.lastKeystrokeTime.delete(client.sessionId);
+      this.antiCheat.delete(client.sessionId);
       this.rematchVotes.delete(client.sessionId);
       return;
     }
@@ -445,8 +471,7 @@ export class CombatRoom extends Room<CombatRoomState> {
       if (consented) {
         console.log(`[CombatRoom] Player ${client.sessionId} explicitly left/forfeited.`);
         this.rateLimiter.delete(client.sessionId);
-        this.keystrokeTimes.delete(client.sessionId);
-        this.lastKeystrokeTime.delete(client.sessionId);
+        this.antiCheat.delete(client.sessionId);
         this.rematchVotes.delete(client.sessionId);
         this.resolveForfeit(client.sessionId);
         return;
@@ -472,8 +497,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     }
 
     this.rateLimiter.delete(client.sessionId);
-    this.keystrokeTimes.delete(client.sessionId);
-    this.lastKeystrokeTime.delete(client.sessionId);
+    this.antiCheat.delete(client.sessionId);
     this.rematchVotes.delete(client.sessionId);
   }
 
@@ -486,60 +510,25 @@ export class CombatRoom extends Room<CombatRoomState> {
     if (this.rematchTimeout) clearTimeout(this.rematchTimeout);
 
     this.rateLimiter.clear();
-    this.keystrokeTimes.clear();
-    this.lastKeystrokeTime.clear();
+    this.antiCheat.clear();
     this.rematchVotes.clear();
     this.introReadyPlayers.clear();
     this.combatStates.clear();
     console.log(`[CombatRoom] Room disposed: ${this.roomId}`);
   }
 
-  private checkAntiCheat(sessionId: string, now: number) {
-    // 1. Keystroke interval check (< 15ms)
-    const lastTime = this.lastKeystrokeTime.get(sessionId) || 0;
-    if (lastTime > 0) {
-      const interval = now - lastTime;
-      if (interval < 15) {
-        this.integrityStatus = 'flagged';
-        console.warn(`[AntiCheat] Flagged ${sessionId}: Inhumane interval of ${interval}ms (<15ms)`);
-      }
+  private checkAntiCheat(sessionId: string, now: number): { allowed: boolean; shouldForfeit: boolean } {
+    let acState = this.antiCheat.get(sessionId);
+    if (!acState) {
+      acState = createAntiCheatSessionState();
+      this.antiCheat.set(sessionId, acState);
     }
-    this.lastKeystrokeTime.set(sessionId, now);
-
-    // 2. WPM burst check (> 250 WPM over rolling 3-second window)
-    let timestamps = this.keystrokeTimes.get(sessionId) || [];
-    timestamps.push(now);
-    const windowMs = 3000;
-    timestamps = timestamps.filter((t) => now - t <= windowMs);
-    this.keystrokeTimes.set(sessionId, timestamps);
-
-    if (timestamps.length >= 8) {
-      const durationSec = (now - timestamps[0]) / 1000;
-      if (durationSec > 0) {
-        const burstWpm = (timestamps.length / 5) / (durationSec / 60);
-        if (burstWpm > 250) {
-          this.integrityStatus = 'flagged';
-          console.warn(`[AntiCheat] Flagged ${sessionId}: Impossible WPM burst of ${Math.round(burstWpm)} WPM (>250 WPM)`);
-        }
-      }
+    const res = evaluateKeystrokeAntiCheat(acState, now);
+    if (!res.allowed) {
+      this.integrityStatus = 'flagged';
+      console.warn(`[AntiCheat] Rejected & flagged ${sessionId}: ${res.reason}`);
     }
-
-    // 3. Keystroke Jitter / Variance Check (detects uniform auto-typing scripts)
-    if (timestamps.length >= 15) {
-      const intervals: number[] = [];
-      for (let i = 1; i < timestamps.length; i++) {
-        intervals.push(timestamps[i] - timestamps[i - 1]);
-      }
-      const mean = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-      const variance = intervals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / intervals.length;
-      const stdDev = Math.sqrt(variance);
-
-      // Automated scripts typically have < 2.0ms standard deviation across 15 keystrokes
-      if (stdDev < 2.0 && mean < 200) {
-        this.integrityStatus = 'flagged';
-        console.warn(`[AntiCheat] Flagged ${sessionId}: Automated keystroke script pattern detected (stdDev=${stdDev.toFixed(2)}ms)`);
-      }
-    }
+    return { allowed: res.allowed, shouldForfeit: res.shouldForfeit };
   }
 
   private handleClientMessage(client: Client, type: any, message: any) {
@@ -580,10 +569,30 @@ export class CombatRoom extends Room<CombatRoomState> {
       case 'ready':
         this.handlePlayerReady(client);
         break;
-      case 'key_intent':
-        this.checkAntiCheat(client.sessionId, now);
+      case 'key_intent': {
+        if (this.matchEnded || this.state.status !== 'in_progress' || !this.state.inputEnabled || this.state.isPaused) {
+          this.handleKeyIntent(client, msg.seq, msg.key, msg.clientTimeMs);
+          break;
+        }
+        const acRes = this.checkAntiCheat(client.sessionId, now);
+        if (!acRes.allowed) {
+          const combat = this.combatStates.get(client.sessionId);
+          client.send('server_event', {
+            type: 'key_error',
+            playerId: client.sessionId,
+            seq: msg.seq,
+            comboReset: true,
+            wordIndex: combat?.activeWordIndex ?? 0,
+            charIndex: combat?.wordTypedCharCount ?? 0
+          } as ServerEvent);
+          if (acRes.shouldForfeit) {
+            this.resolveForfeit(client.sessionId);
+          }
+          break;
+        }
         this.handleKeyIntent(client, msg.seq, msg.key, msg.clientTimeMs);
         break;
+      }
       case 'rematch_vote':
         this.handleRematchVote(client, msg.accepted);
         break;
@@ -608,7 +617,8 @@ export class CombatRoom extends Room<CombatRoomState> {
   }
 
   private handleUpdateOptions(client: Client, msg: { botDifficulty?: BotDifficulty; arenaId?: string; characterId?: string }) {
-    if (msg.botDifficulty && ['novice', 'fighter', 'pro', 'adaptive'].includes(msg.botDifficulty)) {
+    const isBotMatch = this.hasBotOpponent || this.state.players.has('bot-ai-opponent');
+    if (isBotMatch && msg.botDifficulty && ['novice', 'fighter', 'pro', 'adaptive'].includes(msg.botDifficulty)) {
       this.botDifficulty = msg.botDifficulty;
       console.log(`[CombatRoom] Updated bot difficulty in room ${this.roomId} to ${this.botDifficulty}`);
       this.broadcast('server_event', {
@@ -616,7 +626,7 @@ export class CombatRoom extends Room<CombatRoomState> {
         botDifficulty: this.botDifficulty
       } as any);
     }
-    if (msg.arenaId && this.state.status === 'waiting') {
+    if (msg.arenaId && this.state.status === 'waiting' && isValidArenaId(msg.arenaId)) {
       const player = this.state.players.get(client.sessionId);
       if (player && player.side === 'left') {
         this.state.arenaId = msg.arenaId;
@@ -629,7 +639,7 @@ export class CombatRoom extends Room<CombatRoomState> {
         console.warn(`[CombatRoom] Non-host player ${client.sessionId} attempted to change arena: rejected.`);
       }
     }
-    if (msg.characterId && (this.state.status === 'waiting' || this.state.status === 'countdown')) {
+    if (msg.characterId && (this.state.status === 'waiting' || this.state.status === 'countdown') && isValidCharacterId(msg.characterId)) {
       const player = this.state.players.get(client.sessionId);
       if (player) {
         player.characterId = msg.characterId;
@@ -874,6 +884,7 @@ export class CombatRoom extends Room<CombatRoomState> {
         botState.combo = res.newCombo;
         botState.highestCombo = botCombat.highestCombo;
         botState.wordsCompleted = botCombat.wordsCompleted;
+        this.revealWordsUpTo(botCombat.activeWordIndex + MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
         const humanState = this.state.players.get(humanId);
         if (humanState) {
@@ -981,6 +992,7 @@ export class CombatRoom extends Room<CombatRoomState> {
       pState.combo = res.newCombo;
       pState.highestCombo = pCombat.highestCombo;
       pState.wordsCompleted = pCombat.wordsCompleted;
+      this.revealWordsUpTo(pCombat.activeWordIndex + MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
       const oppState = this.state.players.get(opponentId);
       if (oppState) {
@@ -1053,15 +1065,24 @@ export class CombatRoom extends Room<CombatRoomState> {
     if (this.matchTimerInterval) clearInterval(this.matchTimerInterval);
     if (this.botInterval) clearTimeout(this.botInterval);
 
-    // Calculate ELO deltas
+    // Calculate ELO deltas strictly for verified, clean, ranked PvP matches
     const playersList: { sessionId: string; state: PlayerState }[] = [];
     this.state.players.forEach((p, sId) => {
       playersList.push({ sessionId: sId, state: p });
     });
 
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
+    const hasUnverifiedOrBot = playersList.some(
+      (p) => !p.state.profileId || p.state.profileId.startsWith('guest-') || p.state.profileId.startsWith('bot-')
+    );
+    const isRankedMatch =
+      !this.hasBotOpponent &&
+      !this.state.isChallenge &&
+      this.integrityStatus !== 'flagged' &&
+      playersList.length === 2 &&
+      !hasUnverifiedOrBot;
 
-    if (playersList.length === 2) {
+    if (isRankedMatch) {
       const p1 = playersList[0];
       const p2 = playersList[1];
 
@@ -1079,9 +1100,10 @@ export class CombatRoom extends Room<CombatRoomState> {
       mmrDeltas[p2.sessionId] = { delta: elo.deltaB, newMmr: elo.newRatingB };
       p1.state.mmr = elo.newRatingA;
       p2.state.mmr = elo.newRatingB;
-    } else if (playersList.length === 1) {
-      const p = playersList[0];
-      mmrDeltas[p.sessionId] = { delta: 0, newMmr: p.state.mmr };
+    } else {
+      for (const p of playersList) {
+        mmrDeltas[p.sessionId] = { delta: 0, newMmr: p.state.mmr };
+      }
     }
 
     const playersPayload: any[] = [];
@@ -1090,10 +1112,6 @@ export class CombatRoom extends Room<CombatRoomState> {
       const isDraw = !winnerSessionId;
       const eloInfo = mmrDeltas[sId] || { delta: 0, newMmr: p.mmr };
       p.mmr = eloInfo.newMmr;
-
-      if (p.profileId && !p.profileId.startsWith('guest-') && !p.profileId.startsWith('bot-')) {
-        updatePlayerProfileMmr(p.profileId, eloInfo.delta, eloInfo.newMmr, isWinner);
-      }
 
       playersPayload.push({
         profile_id: p.profileId,
@@ -1121,11 +1139,14 @@ export class CombatRoom extends Room<CombatRoomState> {
         rules_version: MATCH_RULES.RULES_VERSION,
         deck_seed: this.state.deckSeed,
         status: reason === 'forfeit' ? 'forfeit' : 'completed',
-        started_at: new Date(this.matchStartedAt).toISOString(),
+        started_at: new Date(this.matchStartedAt || Date.now()).toISOString(),
         ended_at: new Date().toISOString(),
         winner_profile_id: winnerProfileId,
         end_reason: reason,
-        integrity_status: this.integrityStatus
+        integrity_status: this.integrityStatus,
+        is_ranked: isRankedMatch,
+        is_bot_match: this.hasBotOpponent || this.state.players.has('bot-ai-opponent'),
+        bot_difficulty: this.botDifficulty
       },
       players: playersPayload,
       events: {
@@ -1185,7 +1206,8 @@ export class CombatRoom extends Room<CombatRoomState> {
         this.rematchTimeout = undefined;
       }
       this.matchEnded = false;
-      this.state.matchId = `match-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      this.integrityStatus = 'normal';
+      this.state.matchId = crypto.randomUUID();
       this.state.status = 'countdown';
       this.state.inputEnabled = false;
       this.state.remainingSeconds = this.matchDuration;
@@ -1212,6 +1234,9 @@ export class CombatRoom extends Room<CombatRoomState> {
         p.highestCombo = 0;
         p.wordsCompleted = 0;
         this.combatStates.set(sId, createInitialPlayerCombatState(sId));
+        if (sId !== 'bot-ai-opponent') {
+          this.antiCheat.set(sId, createAntiCheatSessionState());
+        }
       });
 
       if (this.hasBotOpponent || this.state.players.has('bot-ai-opponent')) {

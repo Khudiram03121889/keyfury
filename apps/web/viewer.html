@@ -7,6 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <script>
+    if (window.location.search.includes('clean') || window.location.hash.includes('clean')) {
+      document.write('<style>.header-bar, .left-panel, .right-panel, .controls-hint, #loading-overlay { display: none !important; } html, body { background: #070b16 !important; }</style>');
+    }
+  </script>
   <style>
     * {
       box-sizing: border-box;

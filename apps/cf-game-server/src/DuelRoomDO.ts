@@ -11,13 +11,18 @@ import {
   MATCH_RULES,
   getAllCharacters,
   DEFAULT_CHARACTER_ID,
+  isValidCharacterId,
   getRandomArenaId,
   DEFAULT_ARENA_ID,
+  isValidArenaId,
+  createAntiCheatSessionState,
+  evaluateKeystrokeAntiCheat,
+  type AntiCheatSessionState,
   type DeckDifficulty
 } from '@keyfury/game-core';
 import { ClientMessageSchema, ServerEvent, EloResult } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
-import { Env, persistMatchResult, updatePlayerProfileMmr } from './supabase.js';
+import { Env, persistMatchResult, verifyUserTokenAndFetchProfile } from './supabase.js';
 
 export interface PlayerStateSnapshot {
   sessionId: string;
@@ -104,6 +109,10 @@ function calculateElo(
 export class DuelRoomDO extends DurableObject<Env> {
   private sockets = new Map<string, WebSocket>();
   private combatStates = new Map<string, PlayerCombatState>();
+  private fullDeck: string[] = [];
+  private rateLimiter = new Map<string, { count: number; resetAt: number; violations: number }>();
+  private pauseCooldown = new Map<string, number>();
+  private antiCheat = new Map<string, AntiCheatSessionState>();
   private eventLog: CombatEventLog[] = [];
   private rematchVotes = new Map<string, boolean>();
   private introReadyPlayers = new Set<string>();
@@ -147,6 +156,13 @@ export class DuelRoomDO extends DurableObject<Env> {
     return 'normal';
   }
 
+  private revealWordsUpTo(targetCount: number): boolean {
+    const clamped = Math.min(this.fullDeck.length, Math.max(MATCH_RULES.WORD_LOOKAHEAD_BUFFER, targetCount));
+    if (clamped <= this.state.words.length) return false;
+    this.state.words = this.fullDeck.slice(0, clamped);
+    return true;
+  }
+
   private initRoom(params: URLSearchParams): void {
     if (this.initialized) return;
     this.initialized = true;
@@ -170,9 +186,12 @@ export class DuelRoomDO extends DurableObject<Env> {
     this.state.matchDuration = duration;
     this.state.remainingSeconds = duration;
     this.state.roomCode = isChallenge ? generateRoomCode() : '';
-    this.state.arenaId = arenaIdParam || (isChallenge || withBot ? DEFAULT_ARENA_ID : getRandomArenaId());
+    this.state.arenaId = (arenaIdParam && isValidArenaId(arenaIdParam))
+      ? arenaIdParam
+      : (isChallenge || withBot ? DEFAULT_ARENA_ID : getRandomArenaId());
     this.state.deckSeed = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-    this.state.words = generateSeededDeck(this.state.deckSeed, 150, withBot ? this.getBotDeckTier() : 'normal');
+    this.fullDeck = generateSeededDeck(this.state.deckSeed, 150, withBot ? this.getBotDeckTier() : 'normal');
+    this.state.words = this.fullDeck.slice(0, MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
   }
 
   private broadcastState(): void {
@@ -386,7 +405,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       const botState = this.state.players[botSessionId];
       if (!botCombat || !botState) return;
 
-      const currentWord = this.state.words[botCombat.activeWordIndex];
+      const currentWord = this.fullDeck[botCombat.activeWordIndex];
       if (!currentWord) return;
       const targetChar = currentWord[botCombat.wordTypedCharCount];
       if (!targetChar) return;
@@ -420,7 +439,7 @@ export class DuelRoomDO extends DurableObject<Env> {
 
       botKeyIndex++;
       const botHealthBefore = botCombat.health;
-      const res = processKeyIntent(botCombat, humanCombat, keyToType, this.state.words, Date.now(), botKeyIndex, this.eventLog);
+      const res = processKeyIntent(botCombat, humanCombat, keyToType, this.fullDeck, Date.now(), botKeyIndex, this.eventLog);
 
       if (!res.success) {
         botCombat.health = botHealthBefore;
@@ -459,6 +478,7 @@ export class DuelRoomDO extends DurableObject<Env> {
         const stats = calculateWpmAndAccuracy(botCombat, elapsedSec);
         botState.acceptedWpm = stats.wpm;
         botState.accuracy = stats.accuracy;
+        this.revealWordsUpTo(botCombat.activeWordIndex + MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
         this.broadcastState();
         this.broadcastEvent({
@@ -505,7 +525,7 @@ export class DuelRoomDO extends DurableObject<Env> {
     const oppCombat = this.combatStates.get(oppSessionId);
     if (!oppCombat) return;
 
-    const res = processKeyIntent(combat, oppCombat, key, this.state.words, Date.now(), seq, this.eventLog);
+    const res = processKeyIntent(combat, oppCombat, key, this.fullDeck, Date.now(), seq, this.eventLog);
     const elapsedSec = Math.max(1, (Date.now() - this.matchStartedAt) / 1000);
 
     if (!res.success) {
@@ -514,6 +534,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       const stats = calculateWpmAndAccuracy(combat, elapsedSec);
       player.acceptedWpm = stats.wpm;
       player.accuracy = stats.accuracy;
+      this.revealWordsUpTo(combat.activeWordIndex + MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
       this.broadcastState();
       if (res.reason === 'wrong_key') {
@@ -558,6 +579,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       const stats = calculateWpmAndAccuracy(combat, elapsedSec);
       player.acceptedWpm = stats.wpm;
       player.accuracy = stats.accuracy;
+      this.revealWordsUpTo(combat.activeWordIndex + MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
       this.broadcastState();
       this.broadcastEvent({
@@ -610,7 +632,17 @@ export class DuelRoomDO extends DurableObject<Env> {
     const playersList = Object.values(this.state.players);
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
 
-    if (playersList.length === 2) {
+    const hasUnverifiedOrBot = playersList.some(
+      (p) => !p.profileId || p.profileId.startsWith('guest-') || p.profileId.startsWith('bot-')
+    );
+    const isRankedMatch =
+      !this.hasBotOpponent &&
+      !this.state.isChallenge &&
+      this.integrityStatus !== 'flagged' &&
+      playersList.length === 2 &&
+      !hasUnverifiedOrBot;
+
+    if (isRankedMatch) {
       const [p1, p2] = playersList;
       let score1 = 0.5;
       if (winnerSessionId === p1.sessionId) score1 = 1.0;
@@ -622,19 +654,16 @@ export class DuelRoomDO extends DurableObject<Env> {
       mmrDeltas[p2.sessionId] = { delta: elo.deltaB, newMmr: elo.newRatingB };
       p1.mmr = elo.newRatingA;
       p2.mmr = elo.newRatingB;
-    } else if (playersList.length === 1) {
-      const p = playersList[0];
-      mmrDeltas[p.sessionId] = { delta: 0, newMmr: p.mmr };
+    } else {
+      for (const p of playersList) {
+        mmrDeltas[p.sessionId] = { delta: 0, newMmr: p.mmr };
+      }
     }
 
     const playersPayload = playersList.map((p) => {
       const isWinner = winnerSessionId === p.sessionId;
       const isDraw = !winnerSessionId;
       const eloInfo = mmrDeltas[p.sessionId] || { delta: 0, newMmr: p.mmr };
-
-      if (p.profileId && !p.profileId.startsWith('guest-') && !p.profileId.startsWith('bot-')) {
-        this.ctx.waitUntil(updatePlayerProfileMmr(this.env, p.profileId, eloInfo.newMmr, isWinner));
-      }
 
       return {
         profile_id: p.profileId,
@@ -664,7 +693,10 @@ export class DuelRoomDO extends DurableObject<Env> {
           ended_at: new Date().toISOString(),
           winner_profile_id: winnerProfileId,
           end_reason: reason,
-          integrity_status: this.integrityStatus
+          integrity_status: this.integrityStatus,
+          is_ranked: isRankedMatch,
+          is_bot_match: this.hasBotOpponent,
+          bot_difficulty: this.botDifficulty
         },
         players: playersPayload,
         events: {
@@ -691,6 +723,7 @@ export class DuelRoomDO extends DurableObject<Env> {
   private resetForRematch(): void {
     this.clearTimers();
     this.matchEnded = false;
+    this.integrityStatus = 'normal';
     this.eventLog = [];
     this.rematchVotes.clear();
 
@@ -700,11 +733,12 @@ export class DuelRoomDO extends DurableObject<Env> {
     this.state.remainingSeconds = this.state.matchDuration;
     this.state.isPaused = false;
     this.state.deckSeed = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-    this.state.words = generateSeededDeck(
+    this.fullDeck = generateSeededDeck(
       this.state.deckSeed,
       150,
       this.hasBotOpponent ? this.getBotDeckTier() : 'normal'
     );
+    this.state.words = this.fullDeck.slice(0, MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
 
     for (const [sId, p] of Object.entries(this.state.players)) {
       p.health = MATCH_RULES.STARTING_HEALTH;
@@ -718,6 +752,9 @@ export class DuelRoomDO extends DurableObject<Env> {
       p.ready = true;
       p.introReady = sId === 'bot-ai-opponent';
       this.combatStates.set(sId, createInitialPlayerCombatState(sId));
+      if (sId !== 'bot-ai-opponent') {
+        this.antiCheat.set(sId, createAntiCheatSessionState());
+      }
     }
 
     this.startIntroSync();
@@ -736,19 +773,48 @@ export class DuelRoomDO extends DurableObject<Env> {
       return new Response('Room is full', { status: 409 });
     }
 
+    // Verify JWT token before accepting WebSocket connection; never trust profileId or mmr from query params
+    const authHeader = request.headers.get('Authorization');
+    const headerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+    const queryToken = url.searchParams.get('token')?.trim() || undefined;
+    const token = headerToken || queryToken;
+
+    const sessionId = crypto.randomUUID().slice(0, 12);
+    let profileId = `guest-${sessionId}`;
+    let mmr = 1000;
+    let matchesPlayed = 0;
+    let verifiedDisplayName: string | undefined;
+
+    if (token) {
+      const verified = await verifyUserTokenAndFetchProfile(this.env, token);
+      if (!verified.valid || !verified.profileId) {
+        return new Response('Unauthorized: Invalid JWT token', { status: 401 });
+      }
+      profileId = verified.profileId;
+      mmr = verified.mmr;
+      matchesPlayed = verified.matchesPlayed;
+      verifiedDisplayName = verified.displayName;
+    }
+
+    // Prevent self-match / duplicate profile farming inside the same room
+    const duplicateProfile = Object.values(this.state.players).some((p) => p.profileId === profileId);
+    if (duplicateProfile) {
+      return new Response('Duplicate profile already in room', { status: 409 });
+    }
+
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
 
-    const sessionId = crypto.randomUUID().slice(0, 12);
     this.sockets.set(sessionId, server);
+    this.antiCheat.set(sessionId, createAntiCheatSessionState());
 
     const side: 'left' | 'right' = Object.keys(this.state.players).length === 0 ? 'left' : 'right';
-    const profileId = url.searchParams.get('profileId') || `guest-${sessionId}`;
-    const displayName = url.searchParams.get('displayName') || `Warrior-${sessionId.slice(0, 4)}`;
-    const mmr = Number(url.searchParams.get('mmr') || 1000);
-    const level = Number(url.searchParams.get('level') || 1);
-    const characterId = url.searchParams.get('characterId') || DEFAULT_CHARACTER_ID;
+    const rawName = (url.searchParams.get('displayName') || verifiedDisplayName || `Warrior-${sessionId.slice(0, 4)}`).trim();
+    const displayName = rawName.slice(0, 32) || `Warrior-${sessionId.slice(0, 4)}`;
+    const level = Math.max(1, Math.floor(mmr / 200));
+    const rawCharId = url.searchParams.get('characterId');
+    const characterId = isValidCharacterId(rawCharId) ? rawCharId : DEFAULT_CHARACTER_ID;
 
     this.state.players[sessionId] = {
       sessionId,
@@ -765,9 +831,9 @@ export class DuelRoomDO extends DurableObject<Env> {
       highestCombo: 0,
       wordsCompleted: 0,
       connected: true,
-      mmr: Number.isFinite(mmr) ? mmr : 1000,
-      level: Number.isFinite(level) ? level : 1,
-      matchesPlayed: 0,
+      mmr,
+      level,
+      matchesPlayed,
       characterId,
       introReady: false
     };
@@ -789,6 +855,33 @@ export class DuelRoomDO extends DurableObject<Env> {
 
     server.addEventListener('message', (ev) => {
       try {
+        const now = Date.now();
+        let rl = this.rateLimiter.get(sessionId);
+        if (!rl || now > rl.resetAt) {
+          rl = { count: 0, resetAt: now + 1000, violations: rl?.violations || 0 };
+          this.rateLimiter.set(sessionId, rl);
+        }
+        rl.count++;
+        if (rl.count > MATCH_RULES.MAX_INPUTS_PER_SECOND) {
+          rl.violations++;
+          if (rl.violations > 5) {
+            this.integrityStatus = 'flagged';
+          }
+          const combat = this.combatStates.get(sessionId);
+          this.sendTo(sessionId, {
+            kind: 'server_event',
+            event: {
+              type: 'key_error',
+              playerId: sessionId,
+              seq: 0,
+              comboReset: false,
+              wordIndex: combat?.activeWordIndex ?? 0,
+              charIndex: combat?.wordTypedCharCount ?? 0
+            }
+          });
+          return;
+        }
+
         const raw = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
         if (!raw) return;
 
@@ -800,10 +893,37 @@ export class DuelRoomDO extends DurableObject<Env> {
 
         const msg = parsed.data;
         if (msg.type === 'key_intent') {
+          if (this.matchEnded || this.state.status !== 'in_progress' || !this.state.inputEnabled || this.state.isPaused) {
+            return;
+          }
+          const acState = this.antiCheat.get(sessionId) || createAntiCheatSessionState();
+          this.antiCheat.set(sessionId, acState);
+          const acRes = evaluateKeystrokeAntiCheat(acState, now);
+          if (!acRes.allowed) {
+            this.integrityStatus = 'flagged';
+            console.warn(`[CF AntiCheat] Rejected key_intent from ${sessionId}: ${acRes.reason}`);
+            const combat = this.combatStates.get(sessionId);
+            this.sendTo(sessionId, {
+              kind: 'server_event',
+              event: {
+                type: 'key_error',
+                playerId: sessionId,
+                seq: msg.seq,
+                comboReset: true,
+                wordIndex: combat?.activeWordIndex ?? 0,
+                charIndex: combat?.wordTypedCharCount ?? 0
+              }
+            });
+            if (acRes.shouldForfeit) {
+              const oppId = Object.keys(this.state.players).find((id) => id !== sessionId);
+              this.endMatch(oppId, 'forfeit');
+            }
+            return;
+          }
           this.handleKeyIntent(sessionId, msg.seq, msg.key);
         } else if (msg.type === 'ready') {
           const p = this.state.players[sessionId];
-          if (p) p.ready = true;
+          if (p && this.state.status === 'waiting') p.ready = true;
           this.broadcastState();
 
           const allPlayers = Object.values(this.state.players);
@@ -811,6 +931,7 @@ export class DuelRoomDO extends DurableObject<Env> {
             this.startIntroSync();
           }
         } else if (msg.type === 'skip_intro') {
+          if (this.state.status !== 'countdown') return;
           this.introReadyPlayers.add(sessionId);
           if (this.state.players[sessionId]) {
             this.state.players[sessionId].introReady = true;
@@ -825,21 +946,30 @@ export class DuelRoomDO extends DurableObject<Env> {
             this.beginCountdown();
           }
         } else if (msg.type === 'toggle_pause') {
-          if (this.state.status === 'in_progress') {
-            this.state.isPaused = !this.state.isPaused;
-            this.broadcastState();
-          }
+          // Pause is strictly limited to practice vs AI bot matches with cooldown
+          if (!this.hasBotOpponent || this.state.status !== 'in_progress' || this.matchEnded) return;
+          const lastPause = this.pauseCooldown.get(sessionId) || 0;
+          if (now - lastPause < 250) return;
+          this.pauseCooldown.set(sessionId, now);
+          this.state.isPaused = !this.state.isPaused;
+          this.broadcastState();
         } else if (msg.type === 'update_options') {
-          if (msg.botDifficulty) {
+          if (msg.botDifficulty && this.hasBotOpponent && ['novice', 'fighter', 'pro', 'adaptive'].includes(msg.botDifficulty)) {
             this.botDifficulty = msg.botDifficulty;
             this.state.botDifficulty = msg.botDifficulty;
             this.broadcastEvent({ type: 'options_updated', botDifficulty: msg.botDifficulty });
           }
           if (msg.arenaId && this.state.status === 'waiting') {
-            this.state.arenaId = msg.arenaId;
+            const player = this.state.players[sessionId];
+            if (player && player.side === 'left' && isValidArenaId(msg.arenaId)) {
+              this.state.arenaId = msg.arenaId;
+            }
           }
-          if (msg.characterId && this.state.players[sessionId]) {
-            this.state.players[sessionId].characterId = msg.characterId;
+          if (msg.characterId && (this.state.status === 'waiting' || this.state.status === 'countdown')) {
+            const player = this.state.players[sessionId];
+            if (player && isValidCharacterId(msg.characterId)) {
+              player.characterId = msg.characterId;
+            }
           }
           this.broadcastState();
         } else if (msg.type === 'rematch_vote') {
@@ -881,15 +1011,30 @@ export class DuelRoomDO extends DurableObject<Env> {
 
     server.addEventListener('close', () => {
       this.sockets.delete(sessionId);
+      this.rateLimiter.delete(sessionId);
+      this.pauseCooldown.delete(sessionId);
+      this.antiCheat.delete(sessionId);
       const p = this.state.players[sessionId];
       if (p) p.connected = false;
 
       if (this.state.status === 'in_progress' && !this.matchEnded) {
         const oppId = Object.keys(this.state.players).find((id) => id !== sessionId);
         this.endMatch(oppId, 'forfeit');
-      } else if (this.state.status === 'waiting') {
+      } else if (this.state.status === 'waiting' || this.state.status === 'countdown') {
+        if (this.countdownTimer) {
+          clearInterval(this.countdownTimer);
+          this.countdownTimer = undefined;
+        }
         delete this.state.players[sessionId];
         this.combatStates.delete(sessionId);
+        this.introReadyPlayers.delete(sessionId);
+        this.state.status = 'waiting';
+        this.state.inputEnabled = false;
+        for (const pl of Object.values(this.state.players)) {
+          if (pl.sessionId !== 'bot-ai-opponent') pl.ready = false;
+          pl.introReady = pl.sessionId === 'bot-ai-opponent';
+        }
+        this.broadcastEvent({ type: 'player_disconnect', playerId: sessionId, gracePeriodSeconds: 0 });
         this.broadcastState();
       }
 

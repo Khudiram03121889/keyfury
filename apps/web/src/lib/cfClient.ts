@@ -3,6 +3,7 @@ import type { Room } from 'colyseus.js';
 export interface CfJoinOptions {
   profileId: string;
   displayName: string;
+  token?: string;
   mmr?: number;
   characterId?: string;
   arenaId?: string;
@@ -154,9 +155,9 @@ export async function connectCfRoom(
 ): Promise<Room> {
   const cleanBase = baseWsUrl.replace(/\/+$/, '');
   const url = new URL(`${cleanBase}/ws/${encodeURIComponent(roomId)}`);
-  url.searchParams.set('profileId', options.profileId);
   url.searchParams.set('displayName', options.displayName);
-  if (options.mmr !== undefined) url.searchParams.set('mmr', String(options.mmr));
+  if (options.token) url.searchParams.set('token', options.token);
+  else url.searchParams.set('profileId', options.profileId);
   if (options.characterId) url.searchParams.set('characterId', options.characterId);
   if (options.arenaId) url.searchParams.set('arenaId', options.arenaId);
   if (options.isChallenge !== undefined) url.searchParams.set('isChallenge', String(options.isChallenge));

@@ -24,22 +24,6 @@ const PRESET_AVATARS = [
   'https://api.dicebear.com/7.x/bottts/svg?seed=SwiftFalcon'
 ];
 
-const THEME_OPTIONS = [
-  // Top 5 Dark Themes
-  { id: 'cyberpunk', name: 'Cyberpunk Neon', color: '#00ffcc', mode: 'dark' },
-  { id: 'default', name: 'Classic Dark', color: '#818cf8', mode: 'dark' },
-  { id: 'matrix', name: 'Terminal Green', color: '#00ff66', mode: 'dark' },
-  { id: 'synthwave', name: 'Synthwave 80s', color: '#a855f7', mode: 'dark' },
-  { id: 'dracula', name: 'Dracula Dark', color: '#bd93f9', mode: 'dark' },
-
-  // Top 5 Light Themes
-  { id: 'light_paper', name: 'Classic Light', color: '#2563eb', mode: 'light' },
-  { id: 'light_nordic', name: 'Nordic Frost', color: '#0891b2', mode: 'light' },
-  { id: 'light_sakura', name: 'Sakura Blossom', color: '#db2777', mode: 'light' },
-  { id: 'light_latte', name: 'Matcha Latte', color: '#15803d', mode: 'light' },
-  { id: 'light_sunset', name: 'Solar Sunset', color: '#ea580c', mode: 'light' }
-];
-
 export const ProfileModal: React.FC<ProfileModalProps> = ({
   isOpen,
   onClose,
@@ -48,7 +32,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUpgradeGuest,
   onOpenAuth
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'achievements' | 'customize' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'achievements' | 'avatars' | 'history'>('overview');
   const [matchHistory, setMatchHistory] = useState<MatchHistoryItem[]>([]);
   const [userAchievements, setUserAchievements] = useState<UserAchievement[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -61,7 +45,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
   const [bio, setBio] = useState(userProfile?.bio || '');
   const [selectedAvatar, setSelectedAvatar] = useState(userProfile?.avatarUrl || PRESET_AVATARS[0]);
-  const [selectedTheme, setSelectedTheme] = useState(userProfile?.keycapTheme || 'cyberpunk');
   const [saving, setSaving] = useState(false);
 
   const handleCopyWarriorId = () => {
@@ -79,7 +62,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setDisplayName(userProfile.displayName);
       setBio(userProfile.bio);
       setSelectedAvatar(userProfile.avatarUrl);
-      setSelectedTheme(userProfile.keycapTheme);
     }
   }, [userProfile]);
 
@@ -103,13 +85,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     await updateUserProfile(userProfile.id, {
       displayName,
       bio,
-      avatarUrl: selectedAvatar,
-      keycapTheme: selectedTheme
+      avatarUrl: selectedAvatar
     });
     localStorage.setItem('keyfury_avatar', selectedAvatar);
-    localStorage.setItem('keyfury_theme', selectedTheme);
     localStorage.setItem('keyfury_guest_name', displayName);
-    document.documentElement.dataset.theme = selectedTheme;
     setSaving(false);
     setIsEditing(false);
     if (onProfileUpdated) onProfileUpdated();
@@ -390,14 +369,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <Award size={16} /> Achievements ({unlockedCount}/{DEFAULT_ACHIEVEMENTS.length})
           </button>
           <button
-            onClick={() => setActiveTab('customize')}
+            onClick={() => setActiveTab('avatars')}
             style={{
               flex: 1,
               padding: '12px 8px',
               border: 'none',
-              borderBottom: activeTab === 'customize' ? '3px solid #38bdf8' : '3px solid transparent',
+              borderBottom: activeTab === 'avatars' ? '3px solid #38bdf8' : '3px solid transparent',
               background: 'none',
-              color: activeTab === 'customize' ? '#f8fafc' : '#94a3b8',
+              color: activeTab === 'avatars' ? '#f8fafc' : '#94a3b8',
               fontWeight: 800,
               fontSize: '0.85rem',
               cursor: 'pointer',
@@ -407,7 +386,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               gap: '6px'
             }}
           >
-            <Palette size={16} /> Theme
+            <Sparkles size={16} /> Avatars
           </button>
           <button
             onClick={() => setActiveTab('history')}
@@ -759,8 +738,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           )}
 
-          {/* TAB 2: CUSTOMIZE */}
-          {activeTab === 'customize' && (
+          {/* TAB 2: AVATARS */}
+          {activeTab === 'avatars' && (
             <div>
               <h4 style={{ fontSize: '0.9rem', fontWeight: 800, marginBottom: '10px', color: '#f8fafc' }}>
                 SELECT AVATAR
@@ -786,62 +765,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 ))}
               </div>
 
-              <h4 style={{ fontSize: '0.85rem', fontWeight: 800, marginBottom: '10px', color: 'var(--accent-cyan)', letterSpacing: '0.5px' }}>
-                🌙 DARK THEMES (TOP 5)
-              </h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '20px' }}>
-                {THEME_OPTIONS.filter(t => t.mode === 'dark').map((theme) => (
-                  <div
-                    key={theme.id}
-                    onClick={() => setSelectedTheme(theme.id)}
-                    style={{
-                      backgroundColor: 'var(--pill-bg)',
-                      border: selectedTheme === theme.id ? `2px solid ${theme.color}` : '1px solid var(--border-card)',
-                      borderRadius: '12px',
-                      padding: '12px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      boxShadow: selectedTheme === theme.id ? `0 0 16px ${theme.color}40` : 'none',
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: theme.color, flexShrink: 0 }} />
-                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-main)' }}>{theme.name}</span>
-                  </div>
-                ))}
-              </div>
-
-              <h4 style={{ fontSize: '0.85rem', fontWeight: 800, marginBottom: '10px', color: 'var(--accent-amber)', letterSpacing: '0.5px' }}>
-                ☀️ LIGHT THEMES (TOP 5)
-              </h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '20px' }}>
-                {THEME_OPTIONS.filter(t => t.mode === 'light').map((theme) => (
-                  <div
-                    key={theme.id}
-                    onClick={() => setSelectedTheme(theme.id)}
-                    style={{
-                      backgroundColor: 'var(--pill-bg)',
-                      border: selectedTheme === theme.id ? `2px solid ${theme.color}` : '1px solid var(--border-card)',
-                      borderRadius: '12px',
-                      padding: '12px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      boxShadow: selectedTheme === theme.id ? `0 0 16px ${theme.color}40` : 'none',
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    <div style={{ width: '16px', height: '16px', borderRadius: '50%', backgroundColor: theme.color, flexShrink: 0 }} />
-                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-main)' }}>{theme.name}</span>
-                  </div>
-                ))}
-              </div>
-
               <button className="btn-primary" onClick={handleSaveProfile} disabled={saving} style={{ width: '100%', justifyContent: 'center', padding: '10px' }}>
-                <Check size={18} /> {saving ? 'Saving Theme...' : 'Apply Cosmetics'}
+                <Check size={18} /> {saving ? 'Saving...' : 'Apply Avatar'}
               </button>
             </div>
           )}

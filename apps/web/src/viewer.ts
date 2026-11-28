@@ -18,7 +18,7 @@ scene.fog = new THREE.FogExp2(0x030712, 0.04);
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.position.set(0, 1.1, 3.2);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -512,7 +512,22 @@ function loadModel(modelKey: string) {
         (fighter as any).meshObject.rotation.y = 0;
         fighter.group.updateMatrixWorld(true);
       }
-      if (config.fighterId === 'hulk') {
+      if (isClean) {
+        if (config.fighterId === 'ironman') {
+          controls.target.set(0, 1.05, 0);
+          camera.position.set(0, 1.15, 2.3);
+        } else if (config.fighterId === 'captain_america') {
+          controls.target.set(0, 1.05, 0);
+          camera.position.set(0, 1.15, 2.3);
+        } else if (config.fighterId === 'thor') {
+          controls.target.set(0, 1.05, 0);
+          camera.position.set(0, 1.18, 2.4);
+        } else if (config.fighterId === 'hulk') {
+          controls.target.set(0, 1.15, 0);
+          camera.position.set(0, 1.35, 3.1);
+        }
+        controls.update();
+      } else if (config.fighterId === 'hulk') {
         setCameraPosition(0, 1.1, 4.4);
       }
 
@@ -528,6 +543,39 @@ function loadModel(modelKey: string) {
       loadingOverlay.style.opacity = '0';
       loadingOverlay.style.display = 'none';
       (window as any).__viewerReady = true;
+
+      const autoCapture = urlParams.get('autoCapture') === '1' || urlParams.get('autoCapture') === 'true';
+      if (autoCapture && config.fighterId) {
+        document.title = 'CAPTURING_' + config.fighterId;
+        const doCapture = () => {
+          controls.update();
+          renderer.render(scene, camera);
+          const mime = config.fighterId === 'ironman' ? 'image/png' : 'image/jpeg';
+          const dataUrl = renderer.domElement.toDataURL(mime, 0.95);
+          const host = window.location.hostname === '10.0.2.2' ? '10.0.2.2' : 'localhost';
+          fetch(`http://${host}:5174/save-character-image`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ characterId: config.fighterId, dataUrl })
+          }).then((r) => r.json()).then((res) => {
+            console.log('Capture response for ' + config.fighterId + ':', res);
+            document.title = 'SAVED_' + config.fighterId;
+            const sequence: string[] = ['ironman', 'captain_america', 'thor', 'hulk'];
+            const curIdx = sequence.indexOf(config.fighterId!);
+            if (curIdx >= 0 && curIdx < sequence.length - 1) {
+              const nextId = sequence[curIdx + 1];
+              console.log('Auto-loading next character for capture:', nextId);
+              setTimeout(() => {
+                loadModel(nextId);
+              }, 800);
+            }
+          }).catch((err) => {
+            console.warn('Capture post failed, retrying in 1s...', err);
+            setTimeout(doCapture, 1000);
+          });
+        };
+        setTimeout(doCapture, 1200);
+      }
     });
   } else {
     // Load raw GLTF directly
@@ -714,7 +762,41 @@ window.addEventListener('resize', () => {
 
 // Keyboard Shortcuts
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'f' || e.key === 'F') {
+  if (e.key === 'h' || e.key === 'H') {
+    const header = document.querySelector('.header-bar') as HTMLElement;
+    const shouldHide = header && header.style.display !== 'none';
+    const val = shouldHide ? 'none' : '';
+    document.querySelectorAll('.header-bar, .left-panel, .right-panel, .controls-hint').forEach((p) => {
+      (p as HTMLElement).style.display = val;
+    });
+    grid.visible = !shouldHide;
+    ring.visible = !shouldHide;
+    scene.background = shouldHide ? new THREE.Color(0x070b16) : new THREE.Color(0x030712);
+  } else if (e.key === 'c' || e.key === 'C') {
+    controls.update();
+    renderer.render(scene, camera);
+    const mime = currentModelKey === 'ironman' ? 'image/png' : 'image/jpeg';
+    const dataUrl = renderer.domElement.toDataURL(mime, 0.95);
+    const host = window.location.hostname === '10.0.2.2' ? '10.0.2.2' : 'localhost';
+    fetch(`http://${host}:5174/save-character-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ characterId: currentModelKey, dataUrl })
+    }).then(r => r.json()).then(res => {
+      console.log('Saved image for', currentModelKey, res);
+      document.title = 'SAVED_' + currentModelKey;
+    }).catch(err => {
+      console.error('Save failed:', err);
+    });
+  } else if (e.key === '7') {
+    loadModel('ironman');
+  } else if (e.key === '8') {
+    loadModel('captain_america');
+  } else if (e.key === '9') {
+    loadModel('thor');
+  } else if (e.key === '0') {
+    loadModel('hulk');
+  } else if (e.key === 'f' || e.key === 'F') {
     document.getElementById('cam-reset')?.click();
   } else if (e.key === '1') {
     document.getElementById('cam-front')?.click();
@@ -774,6 +856,7 @@ function animate() {
     if ((currentFighter as any).meshObject) {
       (currentFighter as any).meshObject.position.x = 0;
       (currentFighter as any).meshObject.rotation.y = 0;
+      currentFighter.group.position.x = 0;
       currentFighter.group.updateMatrixWorld(true);
       if ((currentModelKey === 'thor' || currentModelKey === 'ironman') && (currentFighter as any).heroDef?.updateVFX) {
         (currentFighter as any).heroDef.updateVFX(currentFighter, 0);
@@ -922,6 +1005,20 @@ function animate() {
 // Initial Load
 const urlParams = new URLSearchParams(window.location.search);
 const initialModel = urlParams.get('model') || 'ironman';
+const isClean = window.location.search.includes('clean') || window.location.hash.includes('clean');
+
+if (isClean) {
+  const hideStyles = document.createElement('style');
+  hideStyles.textContent = `
+    .header-bar, .left-panel, .right-panel, .controls-hint, #loading-overlay { display: none !important; }
+    body, html { background: radial-gradient(circle at 50% 50%, #0d1527 0%, #030712 100%) !important; }
+  `;
+  document.head.appendChild(hideStyles);
+  grid.visible = false;
+  ring.visible = false;
+  scene.background = new THREE.Color(0x070b16);
+}
+
 loadModel(initialModel);
 animate();
 

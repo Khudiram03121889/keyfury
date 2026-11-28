@@ -2,8 +2,19 @@ import { Client as ColyseusClient, Room } from 'colyseus.js';
 import { DEFAULT_CHARACTER_ID } from '@keyfury/game-core';
 import { isNativeApp } from './isNativeApp';
 import { cfCreateRoom, cfQuickJoin, connectCfRoom } from './cfClient';
+import { supabase } from './supabase';
 
-const LIVE_RENDER_URL = 'wss://keyfury-lfqq.onrender.com';
+async function getAuthToken(): Promise<string | undefined> {
+  if (!supabase) return undefined;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token;
+  } catch {
+    return undefined;
+  }
+}
+
+const LIVE_CLOUDFLARE_URL = 'wss://keyfury-game-server.keyfury-sameer.workers.dev';
 const envUrl = import.meta.env.VITE_GAME_SERVER_URL;
 
 // On native APK (or deployed non-localhost builds), connect to the live game server.
@@ -14,10 +25,10 @@ const isLocalHost =
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
 const resolvedServerUrl = isNative
-  ? (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_RENDER_URL)
+  ? (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_CLOUDFLARE_URL)
   : isLocalHost
   ? (envUrl || 'ws://localhost:2567')
-  : (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_RENDER_URL);
+  : (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_CLOUDFLARE_URL);
 
 // Use Cloudflare Worker WebSocket adapter when VITE_USE_CF_WORKER=true or URL points to workers.dev
 const useCloudflareWorker =
@@ -29,9 +40,11 @@ export const colyseusClient = new ColyseusClient(resolvedServerUrl);
 export async function joinQuickQueue(profileId: string, displayName: string, mmr?: number, characterId?: string, arenaId?: string): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
+  const token = await getAuthToken();
   const opts = {
     profileId,
     displayName,
+    token,
     mmr,
     characterId: activeChar,
     arenaId: activeArena,
@@ -54,9 +67,11 @@ export async function createChallengeRoom(
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
   const clampedDuration = Math.min(120, Math.max(60, matchDuration));
+  const token = await getAuthToken();
   const opts = {
     profileId,
     displayName,
+    token,
     mmr,
     characterId: activeChar,
     arenaId: activeArena,
@@ -112,9 +127,11 @@ export async function fetchLiveMapStats(): Promise<{ counts: Record<string, numb
 
 export async function joinChallengeRoom(roomId: string, profileId: string, displayName: string, mmr?: number, characterId?: string): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
+  const token = await getAuthToken();
   const opts = {
     profileId,
     displayName,
+    token,
     mmr,
     characterId: activeChar
   };
@@ -134,9 +151,11 @@ export async function startBotDuel(
 ): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
+  const token = await getAuthToken();
   const opts = {
     profileId,
     displayName,
+    token,
     mmr,
     characterId: activeChar,
     arenaId: activeArena,

@@ -95,17 +95,6 @@ interface MobileGameDashboardProps {
   onProfileUpdated?: () => void;
 }
 
-const THEME_OPTIONS = [
-  { id: 'cyberpunk', name: 'Cyberpunk Neon', color: '#00ffcc', preview: 'CYBR' },
-  { id: 'matrix', name: 'Matrix Green', color: '#00ff66', preview: 'MTRX' },
-  { id: 'synthwave', name: 'Synthwave 80s', color: '#a855f7', preview: 'SYNT' },
-  { id: 'dracula', name: 'Dracula Dark', color: '#bd93f9', preview: 'DRAC' },
-  { id: 'default', name: 'Classic Dark', color: '#818cf8', preview: 'CLSC' },
-  { id: 'light_paper', name: 'Classic Light', color: '#2563eb', preview: 'LIGH' },
-  { id: 'light_sakura', name: 'Sakura Pink', color: '#db2777', preview: 'SAKU' },
-  { id: 'light_latte', name: 'Matcha Latte', color: '#15803d', preview: 'MATC' }
-];
-
 export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
   guest,
   userProfile,
@@ -167,11 +156,6 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
   const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(false);
   const [tierFilter, setTierFilter] = useState<'All' | RankTier>('All');
   const [searchWarrior, setSearchWarrior] = useState<string>('');
-
-  // Profile theme state
-  const [currentTheme, setCurrentTheme] = useState<string>(
-    userProfile?.keycapTheme || localStorage.getItem('keyfury_theme') || 'cyberpunk'
-  );
 
   // Sound toggle
   const toggleSound = () => {
@@ -239,17 +223,6 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
       loadFriendsData();
     } else {
       setFriendsActionMsg({ type: 'error', text: res.message });
-    }
-  };
-
-  const handleThemeSelect = (themeId: string) => {
-    soundManager.playClick();
-    setCurrentTheme(themeId);
-    document.documentElement.dataset.theme = themeId;
-    localStorage.setItem('keyfury_theme', themeId);
-    if (!activeUser.isGuest) {
-      updateUserProfile({ id: activeUser.id, keycapTheme: themeId });
-      onProfileUpdated?.();
     }
   };
 
@@ -1216,37 +1189,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
               </div>
             </div>
 
-            {/* Keycap Theme Customizer Strip */}
-            <div className="mobile-theme-section">
-              <div className="mobile-section-header">
-                <span>EQUIPPED KEYBOARD THEME</span>
-                <Sparkles size={14} color="#38bdf8" />
-              </div>
-              <div className="mobile-themes-scroll">
-                {THEME_OPTIONS.map((theme) => {
-                  const isEquipped = currentTheme === theme.id;
-                  return (
-                    <div
-                      key={theme.id}
-                      className={`mobile-theme-pill ${isEquipped ? 'equipped' : ''}`}
-                      onClick={() => handleThemeSelect(theme.id)}
-                      style={{
-                        borderColor: isEquipped ? theme.color : undefined
-                      }}
-                    >
-                      <div
-                        className="mobile-theme-preview-box"
-                        style={{ backgroundColor: `${theme.color}22`, color: theme.color }}
-                      >
-                        {theme.preview}
-                      </div>
-                      <span className="mobile-theme-name">{theme.name}</span>
-                      {isEquipped && <Check size={13} color={theme.color} />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+
 
             {/* Account Actions */}
             <div className="mobile-account-actions">
