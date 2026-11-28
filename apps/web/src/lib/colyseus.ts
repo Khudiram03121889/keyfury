@@ -1,11 +1,12 @@
 import { Client as ColyseusClient, Room } from 'colyseus.js';
 import { DEFAULT_CHARACTER_ID } from '@keyfury/game-core';
 import { isNativeApp } from './isNativeApp';
+import { cfCreateRoom, cfQuickJoin, connectCfRoom } from './cfClient';
 
 const LIVE_RENDER_URL = 'wss://keyfury-lfqq.onrender.com';
 const envUrl = import.meta.env.VITE_GAME_SERVER_URL;
 
-// On native APK (or deployed non-localhost builds), connect to the live Render game server.
+// On native APK (or deployed non-localhost builds), connect to the live game server.
 // On local dev (localhost / 127.0.0.1), connect to the local game server (VITE_GAME_SERVER_URL or ws://localhost:2567).
 const isNative = typeof window !== 'undefined' ? isNativeApp() : false;
 const isLocalHost =
@@ -13,24 +14,33 @@ const isLocalHost =
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
 const resolvedServerUrl = isNative
-  ? LIVE_RENDER_URL
+  ? (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_RENDER_URL)
   : isLocalHost
   ? (envUrl || 'ws://localhost:2567')
   : (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1') ? envUrl : LIVE_RENDER_URL);
+
+// Use Cloudflare Worker WebSocket adapter when VITE_USE_CF_WORKER=true or URL points to workers.dev
+const useCloudflareWorker =
+  import.meta.env.VITE_USE_CF_WORKER === 'true' ||
+  resolvedServerUrl.includes('workers.dev');
 
 export const colyseusClient = new ColyseusClient(resolvedServerUrl);
 
 export async function joinQuickQueue(profileId: string, displayName: string, mmr?: number, characterId?: string, arenaId?: string): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
-  return await colyseusClient.joinOrCreate('duel_room', {
+  const opts = {
     profileId,
     displayName,
     mmr,
     characterId: activeChar,
     arenaId: activeArena,
     isChallenge: false
-  });
+  };
+  if (useCloudflareWorker) {
+    return await cfQuickJoin(resolvedServerUrl, opts);
+  }
+  return await colyseusClient.joinOrCreate('duel_room', opts);
 }
 
 export async function createChallengeRoom(
@@ -44,7 +54,7 @@ export async function createChallengeRoom(
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
   const clampedDuration = Math.min(120, Math.max(60, matchDuration));
-  return await colyseusClient.create('duel_room', {
+  const opts = {
     profileId,
     displayName,
     mmr,
@@ -52,7 +62,11 @@ export async function createChallengeRoom(
     arenaId: activeArena,
     matchDuration: clampedDuration,
     isChallenge: true
-  });
+  };
+  if (useCloudflareWorker) {
+    return await cfCreateRoom(resolvedServerUrl, opts);
+  }
+  return await colyseusClient.create('duel_room', opts);
 }
 
 export async function fetchLiveMapStats(): Promise<{ counts: Record<string, number>; totalOnline: number }> {
@@ -98,12 +112,16 @@ export async function fetchLiveMapStats(): Promise<{ counts: Record<string, numb
 
 export async function joinChallengeRoom(roomId: string, profileId: string, displayName: string, mmr?: number, characterId?: string): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
-  return await colyseusClient.joinById(roomId, {
+  const opts = {
     profileId,
     displayName,
     mmr,
     characterId: activeChar
-  });
+  };
+  if (useCloudflareWorker) {
+    return await connectCfRoom(resolvedServerUrl, roomId, opts);
+  }
+  return await colyseusClient.joinById(roomId, opts);
 }
 
 export async function startBotDuel(
@@ -116,7 +134,7 @@ export async function startBotDuel(
 ): Promise<Room> {
   const activeChar = characterId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_character') : null) || DEFAULT_CHARACTER_ID;
   const activeArena = arenaId || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_selected_arena') : null) || undefined;
-  return await colyseusClient.create('duel_room', {
+  const opts = {
     profileId,
     displayName,
     mmr,
@@ -125,10 +143,29 @@ export async function startBotDuel(
     isChallenge: false,
     withBot: true,
     botDifficulty
-  });
+  };
+  if (useCloudflareWorker) {
+    return await cfCreateRoom(resolvedServerUrl, opts);
+  }
+  return await colyseusClient.create('duel_room', opts);
 }
 
 export async function fetchLiveServerStats(): Promise<{ onlineWarriors: number; activeDuels: number }> {
+  if (useCloudflareWorker) {
+    try {
+      const httpBase = resolvedServerUrl.replace(/^ws(s)?:/, 'http$1:').replace(/\/+$/, '');
+      const res = await fetch(`${httpBase}/api/server-stats`);
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          onlineWarriors: Math.max(1, data.onlineWarriors || 1),
+          activeDuels: data.activeDuels || 0
+        };
+      }
+    } catch (_err) {
+      return { onlineWarriors: 1, activeDuels: 0 };
+    }
+  }
   try {
     const rooms = await colyseusClient.getAvailableRooms('duel_room');
 

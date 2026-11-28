@@ -1,0 +1,20 @@
+name = "keyfury-game-server"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CLIENT_ORIGIN = "*"
+
+[[durable_objects.bindings]]
+name = "DUEL_ROOM"
+class_name = "DuelRoomDO"
+
+[[durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "MatchmakerDO"
+
+# SQLite-backed Durable Objects are required on Cloudflare's Free Plan
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DuelRoomDO", "MatchmakerDO"]
