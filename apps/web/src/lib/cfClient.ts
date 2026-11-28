@@ -62,8 +62,12 @@ export class CfRoomAdapter {
             this.state = hydrateState(msg.state);
             this.stateListeners.forEach((cb) => cb(this.state));
           } else if (msg.kind === 'server_event') {
+            const eventPayload =
+              msg.event?.summary
+                ? { ...msg.event, summary: hydrateState(msg.event.summary) }
+                : msg.event;
             const cbs = this.messageListeners.get('server_event') || [];
-            cbs.forEach((cb) => cb(msg.event));
+            cbs.forEach((cb) => cb(eventPayload));
           }
         } catch {
           // Ignore malformed frame
