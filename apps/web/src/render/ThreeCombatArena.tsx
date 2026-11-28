@@ -2068,7 +2068,20 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
       if (assetsReadyFired) return;
       if (arenaLoaded && p1Loaded && p2Loaded) {
         assetsReadyFired = true;
-        completeIntroRef.current();
+        isIntroCompleteRef.current = true;
+        setIsIntroComplete(true);
+        setIsIntroSkipped(true);
+        setIntroAct('combat');
+        setActiveFighterBanner(null);
+        if (p1FighterRef.current) {
+          p1FighterRef.current.group.visible = true;
+          p1FighterRef.current.setEntranceProgress(1.0, resolvedArenaId);
+        }
+        if (p2FighterRef.current) {
+          p2FighterRef.current.group.visible = true;
+          p2FighterRef.current.setEntranceProgress(1.0, resolvedArenaId);
+        }
+        applyPresetTransformRef.current(activePresetIndexRef.current);
         onAssetsReadyRef.current?.();
       }
     };

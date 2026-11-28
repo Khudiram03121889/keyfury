@@ -65,6 +65,15 @@ export const MatchPage: React.FC<MatchPageProps> = ({
     }
   }, [room]);
 
+  // Once KeyFury Thunder overlay is completely unmounted, signal server to start 3-2-1 countdown
+  useEffect(() => {
+    if (!is3DMode || !assetsReady || isIntroComplete) return;
+    const timer = setTimeout(() => {
+      handleIntroComplete();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [is3DMode, assetsReady, isIntroComplete, handleIntroComplete]);
+
   useEffect(() => {
     (window as any).__colyseusRoom = room;
   }, [room]);
@@ -613,9 +622,10 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
   // focus.
   const handleKeyPress = (char: string) => {
     if (showStatsOverlay || isMatchEndedRef.current || isPaused || isWaitingForOpponent) return;
-    if (is3DMode && !isIntroComplete) return;
-    const status = room.state?.status;
-    if (status !== 'in_progress' || matchState?.inputEnabled === false || room.state?.inputEnabled === false) return;
+    if (is3DMode && (!assetsReady || !isIntroComplete)) return;
+    const status = room.state?.status ?? matchStateRef.current?.status;
+    const inputEnabled = room.state?.inputEnabled ?? matchStateRef.current?.inputEnabled;
+    if (status !== 'in_progress' || inputEnabled === false) return;
     if (Date.now() < stunnedUntilMsRef.current) return;
 
     let keyChar = char;
@@ -768,6 +778,14 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
       }
     }
 
+    // Block all typing while KeyFury loading overlay is still visible
+    if (is3DMode && !assetsReady) {
+      if (event.key !== 'Escape') {
+        event.preventDefault();
+      }
+      return;
+    }
+
     // Skip intro in 3D mode when user presses Enter or Space during entrance sequence
     if (is3DMode && !isIntroComplete) {
       if (event.key === ' ' || event.key === 'Spacebar' || event.key === 'Enter') {
@@ -825,7 +843,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
   useEffect(() => {
     window.addEventListener('keydown', handleCombatKey, true);
     return () => window.removeEventListener('keydown', handleCombatKey, true);
-  }, [room, showStatsOverlay, completedState, isBotMode, isPaused, is3DMode, isIntroComplete, isWaitingForOpponent, handleIntroComplete]);
+  }, [room, showStatsOverlay, completedState, isBotMode, isPaused, is3DMode, assetsReady, isIntroComplete, isWaitingForOpponent, handleIntroComplete]);
 
   if (!matchState) {
     return (

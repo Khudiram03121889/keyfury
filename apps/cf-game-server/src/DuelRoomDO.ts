@@ -301,12 +301,12 @@ export class DuelRoomDO extends DurableObject<Env> {
       waitingForOpponent: true
     });
 
-    // Auto-advance intro after 15s safety timeout if a client hasn't finished loading
+    // Safety timeout (60s) only if a client fails to send skip_intro after loading assets
     setTimeout(() => {
       if (this.state.status === 'countdown' && !this.countdownTimer && !this.matchEnded) {
         this.beginCountdown();
       }
-    }, 15000);
+    }, 60000);
   }
 
   private beginCountdown(): void {
