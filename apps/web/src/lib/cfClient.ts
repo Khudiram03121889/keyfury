@@ -31,6 +31,8 @@ export class CfRoomAdapter {
   public sessionId = '';
   public roomId = '';
   public state: any = hydrateState({});
+  public options: CfJoinOptions;
+  public metadata: Record<string, any>;
 
   private ws: WebSocket;
   private stateListeners: Array<(state: any) => void> = [];
@@ -38,7 +40,14 @@ export class CfRoomAdapter {
   private leaveListeners: Array<(code: number) => void> = [];
   private errorListeners: Array<(code: number, message?: string) => void> = [];
 
-  constructor(wsUrl: string) {
+  constructor(wsUrl: string, options: CfJoinOptions) {
+    this.options = options;
+    this.metadata = {
+      withBot: Boolean(options.withBot),
+      isChallenge: Boolean(options.isChallenge),
+      arenaId: options.arenaId,
+      botDifficulty: options.botDifficulty
+    };
     this.ws = new WebSocket(wsUrl);
   }
 
@@ -155,7 +164,7 @@ export async function connectCfRoom(
   if (options.botDifficulty) url.searchParams.set('botDifficulty', options.botDifficulty);
   if (options.matchDuration !== undefined) url.searchParams.set('matchDuration', String(options.matchDuration));
 
-  const adapter = new CfRoomAdapter(url.toString());
+  const adapter = new CfRoomAdapter(url.toString(), options);
   return adapter.connect();
 }
 

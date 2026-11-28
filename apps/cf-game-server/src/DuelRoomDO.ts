@@ -58,6 +58,7 @@ export interface RoomStateSnapshot {
   isPaused: boolean;
   arenaId: string;
   inputEnabled: boolean;
+  botDifficulty: BotDifficulty;
 }
 
 function generateRoomCode(): string {
@@ -136,7 +137,8 @@ export class DuelRoomDO extends DurableObject<Env> {
     roomCode: '',
     isPaused: false,
     arenaId: DEFAULT_ARENA_ID,
-    inputEnabled: false
+    inputEnabled: false,
+    botDifficulty: 'adaptive'
   };
 
   private getBotDeckTier(): DeckDifficulty {
@@ -159,6 +161,7 @@ export class DuelRoomDO extends DurableObject<Env> {
     if (botDiff && ['novice', 'fighter', 'pro', 'adaptive'].includes(botDiff)) {
       this.botDifficulty = botDiff;
     }
+    this.state.botDifficulty = this.botDifficulty;
 
     this.hasBotOpponent = withBot;
     const duration = Math.min(120, Math.max(60, Number.isFinite(durationParam) ? durationParam : 60));
@@ -829,6 +832,7 @@ export class DuelRoomDO extends DurableObject<Env> {
         } else if (msg.type === 'update_options') {
           if (msg.botDifficulty) {
             this.botDifficulty = msg.botDifficulty;
+            this.state.botDifficulty = msg.botDifficulty;
             this.broadcastEvent({ type: 'options_updated', botDifficulty: msg.botDifficulty });
           }
           if (msg.arenaId && this.state.status === 'waiting') {

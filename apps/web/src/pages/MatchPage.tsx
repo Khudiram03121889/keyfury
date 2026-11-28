@@ -93,7 +93,9 @@ export const MatchPage: React.FC<MatchPageProps> = ({
 
   const [showLeaveConfirmModal, setShowLeaveConfirmModal] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(() => room?.state?.isPaused || false);
-  const [currentBotDifficulty, setCurrentBotDifficulty] = useState<string>(() => (room as any)?.options?.botDifficulty || 'adaptive');
+  const [currentBotDifficulty, setCurrentBotDifficulty] = useState<string>(
+    () => (room as any)?.options?.botDifficulty || (room?.state as any)?.botDifficulty || 'adaptive'
+  );
 
   const [viewportWidth, setViewportWidth] = useState<number>(() => typeof window !== 'undefined' ? window.innerWidth : 1024);
   const [viewportHeight, setViewportHeight] = useState<number>(() => typeof window !== 'undefined' ? window.innerHeight : 768);
