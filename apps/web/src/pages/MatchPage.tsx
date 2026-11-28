@@ -9,6 +9,7 @@ import { RankBadge, getRankTier } from '../components/ranked/RankBadge';
 import { soundSynth } from '../game/audio/SoundSynth';
 import { getArenaDefinition, type ArenaDefinition } from '@keyfury/game-core';
 import { ThreeCombatArena, ThreeCombatArenaRef } from '../render/ThreeCombatArena';
+import { KeyFury3DThunderScene } from '../components/splash/KeyFury3DThunderScene';
 import { downloadMatchCard } from '../lib/downloadMatchCard';
 
 export interface MatchPageProps {
@@ -35,9 +36,14 @@ export const MatchPage: React.FC<MatchPageProps> = ({
   const threeArenaRef = externalThreeArenaRef || internalThreeArenaRef;
 
   // 3D Cinematic Entrance & Countdown Synchronization
+  const [assetsReady, setAssetsReady] = useState<boolean>(() => !is3DMode);
   const [isIntroComplete, setIsIntroComplete] = useState<boolean>(() => !is3DMode);
   const [isWaitingForOpponent, setIsWaitingForOpponent] = useState<boolean>(false);
   const [fightFlash, setFightFlash] = useState<'FIGHT!' | null>(null);
+
+  const handleAssetsReady = React.useCallback(() => {
+    setAssetsReady(true);
+  }, []);
 
   useEffect(() => {
     console.log(`[ENTRANCE_START] Client entrance started: map=${matchState?.arenaId || (room as any)?.metadata?.arenaId || getSavedSelectedArena() || 'cyber_rooftop'} timestamp=${new Date().toISOString()}`);
@@ -926,6 +932,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
               isBotMatch={isBotMode}
               countdownValue={countdownDisplay}
               onIntroComplete={handleIntroComplete}
+              onAssetsReady={handleAssetsReady}
               currentWord={currentWord}
               typedCharIndex={typedCharIndex}
               isErrorFlash={isErrorFlash}
@@ -934,6 +941,15 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
             />
           ) : (
             <div ref={phaserContainerRef} style={{ width: '100%', height: '100%' }} />
+          )}
+          {is3DMode && !assetsReady && (
+            <div style={{ position: 'fixed', inset: 0, zIndex: 9999 }}>
+              <KeyFury3DThunderScene
+                durationSeconds={30}
+                isOverlay={false}
+                allowSkip={false}
+              />
+            </div>
           )}
         </div>
         

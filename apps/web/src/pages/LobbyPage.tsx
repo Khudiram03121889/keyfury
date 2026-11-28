@@ -25,6 +25,7 @@ import {
 } from '../lib/friends';
 import { isNativeApp } from '../lib/isNativeApp';
 import { MobileGameDashboard } from '../components/mobile/MobileGameDashboard';
+import { preloadRemainingAssetsInBackground } from '../lib/assetPreloader';
 
 interface LobbyPageProps {
   guest: GuestProfile;
@@ -77,6 +78,10 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [incomingChallenge, setIncomingChallenge] = useState<ChallengeInvite | null>(null);
   const [isChallengingFriend, setIsChallengingFriend] = useState<boolean>(false);
+
+  useEffect(() => {
+    preloadRemainingAssetsInBackground();
+  }, []);
   const [challengedFriendName, setChallengedFriendName] = useState<string | null>(null);
 
   // Synchronize character if activeUser profile updates

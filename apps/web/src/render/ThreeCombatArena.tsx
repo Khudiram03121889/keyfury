@@ -874,6 +874,7 @@ interface Props {
   p2CharId?: string;
   isBotMatch?: boolean;
   onIntroComplete?: () => void;
+  onAssetsReady?: () => void;
   currentWord?: string;
   typedCharIndex?: number;
   isErrorFlash?: boolean;
@@ -891,6 +892,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   initialCameraAngle,
   countdownValue,
   onIntroComplete,
+  onAssetsReady,
   currentWord,
   typedCharIndex,
   isErrorFlash,
@@ -901,6 +903,8 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
   const resolvedP1 = resolveCharacterId(p1CharId);
   const resolvedP2 = resolveCharacterId(p2CharId);
   const containerRef = useRef<HTMLDivElement>(null);
+  const onAssetsReadyRef = useRef(onAssetsReady);
+  onAssetsReadyRef.current = onAssetsReady;
 
   // Scene instances
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -2055,11 +2059,26 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
 
+    let arenaLoaded = false;
+    let p1Loaded = false;
+    let p2Loaded = false;
+    let assetsReadyFired = false;
+
+    const checkAllAssetsReady = () => {
+      if (assetsReadyFired) return;
+      if (arenaLoaded && p1Loaded && p2Loaded) {
+        assetsReadyFired = true;
+        completeIntroRef.current();
+        onAssetsReadyRef.current?.();
+      }
+    };
+
     const procStage = buildProceduralArena(arenaDef.id, false);
     if (procStage) {
       scene.add(procStage.group);
       arenaModelRef.current = procStage.group;
       proceduralStageRef.current = procStage;
+      arenaLoaded = true;
     } else {
       loader.load(arenaDef.glb, (gltf) => {
         const arenaObj = gltf.scene;
@@ -2158,20 +2177,30 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
         });
         scene.add(arenaObj);
         arenaModelRef.current = arenaObj;
+        arenaLoaded = true;
+        checkAllAssetsReady();
       }, undefined, (err) => {
         console.error(`Failed to load arena ${arenaDef.name}:`, err);
+        arenaLoaded = true;
+        checkAllAssetsReady();
       });
     }
 
-    // 5. Load Fighters (initially hidden until arrival sequence at t >= 1.4s)
-    const p1 = new Character3DFighter(resolvedP1, 'left', loader);
+    // 5. Load Fighters (initially hidden until assets finish loading)
+    const p1 = new Character3DFighter(resolvedP1, 'left', loader, () => {
+      p1Loaded = true;
+      checkAllAssetsReady();
+    });
     p1.baseY = arenaDef.fighterFloorY;
     p1.group.position.y = arenaDef.fighterFloorY;
     p1.group.visible = false;
     scene.add(p1.group);
     p1FighterRef.current = p1;
 
-    const p2 = new Character3DFighter(resolvedP2, 'right', loader);
+    const p2 = new Character3DFighter(resolvedP2, 'right', loader, () => {
+      p2Loaded = true;
+      checkAllAssetsReady();
+    });
     p2.baseY = arenaDef.fighterFloorY;
     p2.group.position.y = arenaDef.fighterFloorY;
     p2.group.visible = false;

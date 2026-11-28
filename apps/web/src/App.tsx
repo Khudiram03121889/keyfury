@@ -8,6 +8,7 @@ import { AuthModal } from './components/auth/AuthModal';
 import { ProfileModal } from './components/profile/ProfileModal';
 import { LeaderboardModal } from './components/leaderboard/LeaderboardModal';
 import { isNativeApp } from './lib/isNativeApp';
+import { preloadSelectedAssets } from './lib/assetPreloader';
 
 // Code-split heavy routes & 3D WebGL modules to ensure ultra-fast Landing Page FCP/LCP
 const LobbyPage = lazy(() => import('./pages/LobbyPage'));
@@ -223,6 +224,7 @@ export const App: React.FC = () => {
   };
 
   if (showSplash) {
+    preloadSelectedAssets();
     return (
       <Suspense fallback={null}>
         <KeyFurySplashScreen
