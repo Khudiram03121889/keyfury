@@ -1,4 +1,4 @@
-import type { Env } from './supabase.js';
+import { syncGuestHistoryToUser, type Env } from './supabase.js';
 
 export { DuelRoomDO } from './DuelRoomDO.js';
 export { MatchmakerDO } from './MatchmakerDO.js';
@@ -73,6 +73,14 @@ export default {
     if (request.method === 'POST' && url.pathname === '/api/rooms/create') {
       const roomId = randomRoomId();
       return Response.json({ roomId }, { headers });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/sync-guest-history') {
+      const authHeader = request.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const body = (await request.json().catch(() => ({}))) as { matches?: unknown[] };
+      const result = await syncGuestHistoryToUser(env, token, (body.matches as any[]) || []);
+      return Response.json(result, { status: result.ok ? 200 : 400, headers });
     }
 
     if (url.pathname.startsWith('/ws/')) {

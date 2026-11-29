@@ -50,6 +50,7 @@ export interface VerifiedUserProfile {
   displayName?: string;
   mmr: number;
   matchesPlayed: number;
+  isGuest?: boolean;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,7 +60,7 @@ export function isValidUuid(id: string | undefined | null): boolean {
   return UUID_REGEX.test(id);
 }
 
-function getSupabaseClient(env: Env): SupabaseClient | null {
+export function getSupabaseClient(env: Env): SupabaseClient | null {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return null;
   }
@@ -101,7 +102,8 @@ export async function verifyUserTokenAndFetchProfile(
       profileId: userId,
       displayName: profile?.display_name || undefined,
       mmr: typeof profile?.mmr === 'number' ? profile.mmr : 1000,
-      matchesPlayed: typeof profile?.matches_played === 'number' ? profile.matches_played : 0
+      matchesPlayed: typeof profile?.matches_played === 'number' ? profile.matches_played : 0,
+      isGuest: Boolean((data.user as any).is_anonymous)
     };
   } catch {
     return { valid: false, mmr: 1000, matchesPlayed: 0 };
@@ -223,4 +225,123 @@ export async function persistMatchResult(
     console.error('[CF Supabase] Exception persisting match result:', err);
     return false;
   }
+}
+
+export interface GuestHistorySyncItem {
+  match_id: string;
+  result: 'WIN' | 'LOSS' | 'DRAW';
+  final_health: number;
+  accepted_wpm: number;
+  accuracy: number;
+  highest_combo: number;
+  words_completed: number;
+  joined_at: string;
+  mmr_delta?: number;
+}
+
+function getRankTierFromMmr(mmr: number): { tier: string; division: string } {
+  if (mmr < 400) return { tier: 'Bronze', division: 'III' };
+  if (mmr < 800) return { tier: 'Bronze', division: 'II' };
+  if (mmr < 1200) return { tier: 'Bronze', division: 'I' };
+  if (mmr < 1334) return { tier: 'Silver', division: 'III' };
+  if (mmr < 1467) return { tier: 'Silver', division: 'II' };
+  if (mmr < 1600) return { tier: 'Silver', division: 'I' };
+  if (mmr < 1734) return { tier: 'Gold', division: 'III' };
+  if (mmr < 1867) return { tier: 'Gold', division: 'II' };
+  if (mmr < 2000) return { tier: 'Gold', division: 'I' };
+  if (mmr < 2134) return { tier: 'Platinum', division: 'III' };
+  if (mmr < 2267) return { tier: 'Platinum', division: 'II' };
+  if (mmr < 2400) return { tier: 'Platinum', division: 'I' };
+  if (mmr < 2534) return { tier: 'Diamond', division: 'III' };
+  if (mmr < 2667) return { tier: 'Diamond', division: 'II' };
+  if (mmr < 2800) return { tier: 'Diamond', division: 'I' };
+  if (mmr < 3200) return { tier: 'Master', division: 'I' };
+  return { tier: 'Grandmaster', division: 'I' };
+}
+
+export async function syncGuestHistoryToUser(
+  env: Env,
+  accessToken: string,
+  matches: GuestHistorySyncItem[]
+): Promise<{ ok: boolean; syncedCount: number; error?: string }> {
+  const supabase = getSupabaseClient(env);
+  if (!supabase) {
+    return { ok: false, syncedCount: 0, error: 'Supabase not configured on worker' };
+  }
+  if (!accessToken) {
+    return { ok: false, syncedCount: 0, error: 'Missing access token' };
+  }
+
+  const { data: userData, error: userErr } = await supabase.auth.getUser(accessToken);
+  if (userErr || !userData?.user?.id) {
+    return { ok: false, syncedCount: 0, error: 'Invalid or expired auth token' };
+  }
+
+  const userId = userData.user.id;
+  const isAnon = Boolean((userData.user as any).is_anonymous);
+  if (isAnon) {
+    return { ok: false, syncedCount: 0, error: 'Cannot sync guest history to an anonymous session' };
+  }
+
+  const validMatches = (Array.isArray(matches) ? matches : []).slice(0, 50);
+  if (validMatches.length === 0) {
+    return { ok: true, syncedCount: 0 };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('mmr, wins, losses, matches_played, avg_wpm, peak_wpm, accuracy')
+    .eq('id', userId)
+    .single();
+
+  let matchesPlayed = profile?.matches_played ?? 0;
+  let wins = profile?.wins ?? 0;
+  let losses = profile?.losses ?? 0;
+  let mmr = profile?.mmr ?? 1000;
+  let avgWpm = Number(profile?.avg_wpm ?? 0);
+  let peakWpm = Number(profile?.peak_wpm ?? 0);
+  let accuracy = Number(profile?.accuracy ?? 0);
+
+  let syncedCount = 0;
+  for (const item of validMatches) {
+    const wpm = Math.max(0, Math.min(250, Number(item.accepted_wpm) || 0));
+    const acc = Math.max(0, Math.min(100, Number(item.accuracy) || 0));
+    const delta = Math.max(-50, Math.min(64, Number(item.mmr_delta ?? (item.result === 'WIN' ? 24 : -16))));
+
+    const newTotal = matchesPlayed + 1;
+    avgWpm = Number((((avgWpm * matchesPlayed) + wpm) / newTotal).toFixed(2));
+    peakWpm = Math.max(peakWpm, wpm);
+    accuracy = Number((((accuracy * matchesPlayed) + acc) / newTotal).toFixed(2));
+    matchesPlayed = newTotal;
+    if (item.result === 'WIN') wins += 1;
+    else if (item.result === 'LOSS') losses += 1;
+    mmr = Math.max(0, mmr + delta);
+    syncedCount += 1;
+  }
+
+  const rank = getRankTierFromMmr(mmr);
+  const { error: updateErr } = await supabase
+    .from('profiles')
+    .update({
+      mmr,
+      wins,
+      losses,
+      matches_played: matchesPlayed,
+      placement_remaining: Math.max(0, 5 - matchesPlayed),
+      rank_tier: rank.tier,
+      rank_division: rank.division,
+      avg_wpm: avgWpm,
+      peak_wpm: peakWpm,
+      accuracy,
+      is_guest: false,
+      last_seen_at: new Date().toISOString()
+    })
+    .eq('id', userId);
+
+  if (updateErr) {
+    console.error('[CF Supabase] Failed syncing guest history to profile:', updateErr.message);
+    return { ok: false, syncedCount: 0, error: updateErr.message };
+  }
+
+  return { ok: true, syncedCount };
 }

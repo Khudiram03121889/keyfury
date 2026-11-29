@@ -189,6 +189,66 @@ export const DEFAULT_ACHIEVEMENTS: Achievement[] = [
 // Fallback profiles array for offline or fallback global leaderboard
 const MOCK_LEADERBOARD: UserProfile[] = [];
 
+function getGameServerHttpBase(): string {
+  const envUrl = import.meta.env.VITE_GAME_SERVER_URL || 'wss://keyfury-game-server.keyfury-sameer.workers.dev';
+  return envUrl.replace(/^ws(s)?:/, 'http$1:').replace(/\/+$/, '');
+}
+
+/**
+ * Migrates temporary guest match history & stats stored in browser localStorage
+ * to the newly signed-in / signed-up user profile (both locally and on Supabase via Worker).
+ */
+export async function migrateGuestDataToProfile(
+  oldGuestId: string,
+  targetUserId: string,
+  accessToken?: string
+): Promise<void> {
+  if (!oldGuestId || !targetUserId || oldGuestId === targetUserId) return;
+
+  try {
+    const guestHistoryRaw = localStorage.getItem(`keyfury_history_${oldGuestId}`);
+    const guestHistory: MatchHistoryItem[] = guestHistoryRaw ? JSON.parse(guestHistoryRaw) : [];
+
+    if (guestHistory.length > 0) {
+      const targetHistoryRaw = localStorage.getItem(`keyfury_history_${targetUserId}`);
+      const targetHistory: MatchHistoryItem[] = targetHistoryRaw ? JSON.parse(targetHistoryRaw) : [];
+      const existingIds = new Set(targetHistory.map((m) => m.match_id));
+      const merged = [
+        ...guestHistory.filter((m) => !existingIds.has(m.match_id)),
+        ...targetHistory
+      ].slice(0, 50);
+      localStorage.setItem(`keyfury_history_${targetUserId}`, JSON.stringify(merged));
+
+      // Sync to Supabase profile + Global Leaderboard via Cloudflare Worker (authoritative service_role)
+      if (accessToken) {
+        try {
+          await fetch(`${getGameServerHttpBase()}/api/sync-guest-history`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`
+            },
+            body: JSON.stringify({ matches: guestHistory })
+          });
+        } catch (err) {
+          console.warn('[GuestMigration] Failed syncing guest history to server:', err);
+        }
+      }
+    }
+
+    // Clean up temporary guest storage so it is only migrated once
+    localStorage.removeItem(`keyfury_history_${oldGuestId}`);
+    localStorage.removeItem(`keyfury_profile_${oldGuestId}`);
+    localStorage.removeItem('keyfury_pending_guest_id');
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('keyfury_stats_updated'));
+    }
+  } catch (err) {
+    console.warn('[GuestMigration] Exception migrating guest data:', err);
+  }
+}
+
 export async function ensureGuestSession(): Promise<GuestProfile> {
   const localId = localStorage.getItem('keyfury_guest_id');
   const localName = localStorage.getItem('keyfury_guest_name');
@@ -227,8 +287,18 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
+        const isAnon = Boolean((session.user as any).is_anonymous);
+        if (!isAnon) {
+          const pendingGuestId = localStorage.getItem('keyfury_pending_guest_id') || localStorage.getItem('keyfury_guest_id');
+          if (pendingGuestId && pendingGuestId !== session.user.id) {
+            await migrateGuestDataToProfile(pendingGuestId, session.user.id, session.access_token);
+          }
+        }
         const profile = await getUserProfile(session.user.id);
         if (profile) {
+          if (isAnon || profile.isGuest) {
+            localStorage.setItem('keyfury_pending_guest_id', profile.id);
+          }
           localStorage.setItem('keyfury_guest_id', profile.id);
           localStorage.setItem('keyfury_guest_name', profile.displayName);
           return profile;
@@ -251,6 +321,7 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
           isGuest: true
         };
         localStorage.setItem('keyfury_guest_id', g.id);
+        localStorage.setItem('keyfury_pending_guest_id', g.id);
         localStorage.setItem('keyfury_guest_name', g.displayName);
 
         // Attempt creating profile in DB
@@ -345,6 +416,8 @@ export async function signUpWithEmail(email: string, pass: string, displayName?:
     return { user: { id: userId, email }, session: { user: { id: userId } } };
   }
 
+  const previousGuestId = localStorage.getItem('keyfury_pending_guest_id') || localStorage.getItem('keyfury_guest_id');
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password: pass,
@@ -356,6 +429,8 @@ export async function signUpWithEmail(email: string, pass: string, displayName?:
   });
 
   if (error) throw error;
+
+  let activeSession = data.session;
 
   if (data.user) {
     localStorage.setItem('keyfury_guest_id', data.user.id);
@@ -404,20 +479,28 @@ export async function signUpWithEmail(email: string, pass: string, displayName?:
     }
 
     // Try instant sign in
-    if (!data.session) {
+    if (!activeSession) {
       try {
         const signin = await supabase.auth.signInWithPassword({ email, password: pass });
-        if (signin.data?.session) return signin.data;
+        if (signin.data?.session) {
+          activeSession = signin.data.session;
+        }
       } catch (_e) {
         // Fallback below
       }
     }
+
+    if (previousGuestId && previousGuestId !== data.user.id) {
+      await migrateGuestDataToProfile(previousGuestId, data.user.id, activeSession?.access_token);
+    }
   }
 
-  return { user: data.user, session: data.session || { user: data.user } };
+  return { user: data.user, session: activeSession || { user: data.user } };
 }
 
 export async function signInWithEmail(email: string, pass: string) {
+  const previousGuestId = localStorage.getItem('keyfury_pending_guest_id') || localStorage.getItem('keyfury_guest_id');
+
   if (!supabase) {
     // Local fallback sign in
     const existingAccounts = JSON.parse(localStorage.getItem('keyfury_user_accounts') || '[]');
@@ -427,6 +510,10 @@ export async function signInWithEmail(email: string, pass: string) {
 
     if (!user) {
       throw new Error('Invalid email or password. Please check your credentials.');
+    }
+
+    if (previousGuestId && previousGuestId !== user.id) {
+      await migrateGuestDataToProfile(previousGuestId, user.id);
     }
 
     localStorage.setItem('keyfury_guest_id', user.id);
@@ -443,6 +530,9 @@ export async function signInWithEmail(email: string, pass: string) {
   if (error) throw error;
 
   if (data.user) {
+    if (previousGuestId && previousGuestId !== data.user.id) {
+      await migrateGuestDataToProfile(previousGuestId, data.user.id, data.session?.access_token);
+    }
     const profile = await getUserProfile(data.user.id);
     if (profile) {
       localStorage.setItem('keyfury_guest_id', profile.id);
@@ -1141,6 +1231,9 @@ export async function saveMatchStats(
 
   localStorage.setItem(`keyfury_profile_${userId}`, JSON.stringify(updatedProfile));
   localStorage.setItem('keyfury_guest_mmr', String(newMmr));
+  if (updatedProfile.isGuest) {
+    localStorage.setItem('keyfury_pending_guest_id', userId);
+  }
 
   try {
     const localAccounts = JSON.parse(localStorage.getItem('keyfury_user_accounts') || '[]');

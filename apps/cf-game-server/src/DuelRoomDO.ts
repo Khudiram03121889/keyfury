@@ -44,6 +44,7 @@ export interface PlayerStateSnapshot {
   matchesPlayed: number;
   characterId: string;
   introReady: boolean;
+  isGuest?: boolean;
 }
 
 export interface RoomStateSnapshot {
@@ -633,7 +634,7 @@ export class DuelRoomDO extends DurableObject<Env> {
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
 
     const hasUnverifiedOrBot = playersList.some(
-      (p) => !p.profileId || p.profileId.startsWith('guest-') || p.profileId.startsWith('bot-')
+      (p) => p.isGuest || !p.profileId || p.profileId.startsWith('guest-') || p.profileId.startsWith('bot-')
     );
     const isRankedMatch =
       !this.hasBotOpponent &&
@@ -660,25 +661,27 @@ export class DuelRoomDO extends DurableObject<Env> {
       }
     }
 
-    const playersPayload = playersList.map((p) => {
-      const isWinner = winnerSessionId === p.sessionId;
-      const isDraw = !winnerSessionId;
-      const eloInfo = mmrDeltas[p.sessionId] || { delta: 0, newMmr: p.mmr };
+    const playersPayload = playersList
+      .filter((p) => !p.isGuest && p.profileId && !p.profileId.startsWith('guest-') && !p.profileId.startsWith('bot-'))
+      .map((p) => {
+        const isWinner = winnerSessionId === p.sessionId;
+        const isDraw = !winnerSessionId;
+        const eloInfo = mmrDeltas[p.sessionId] || { delta: 0, newMmr: p.mmr };
 
-      return {
-        profile_id: p.profileId,
-        side: p.side,
-        joined_at: new Date().toISOString(),
-        final_health: p.health,
-        accepted_wpm: p.acceptedWpm,
-        accuracy: p.accuracy,
-        highest_combo: p.highestCombo,
-        words_completed: p.wordsCompleted,
-        result: (isDraw ? 'draw' : isWinner ? 'win' : 'loss') as 'win' | 'loss' | 'draw',
-        mmr_delta: eloInfo.delta,
-        new_mmr: eloInfo.newMmr
-      };
-    });
+        return {
+          profile_id: p.profileId,
+          side: p.side,
+          joined_at: new Date().toISOString(),
+          final_health: p.health,
+          accepted_wpm: p.acceptedWpm,
+          accuracy: p.accuracy,
+          highest_combo: p.highestCombo,
+          words_completed: p.wordsCompleted,
+          result: (isDraw ? 'draw' : isWinner ? 'win' : 'loss') as 'win' | 'loss' | 'draw',
+          mmr_delta: eloInfo.delta,
+          new_mmr: eloInfo.newMmr
+        };
+      });
 
     const winnerProfileId = winnerSessionId ? this.state.players[winnerSessionId]?.profileId : undefined;
 
@@ -784,6 +787,7 @@ export class DuelRoomDO extends DurableObject<Env> {
     let mmr = 1000;
     let matchesPlayed = 0;
     let verifiedDisplayName: string | undefined;
+    let isGuest = true;
 
     if (token) {
       const verified = await verifyUserTokenAndFetchProfile(this.env, token);
@@ -794,6 +798,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       mmr = verified.mmr;
       matchesPlayed = verified.matchesPlayed;
       verifiedDisplayName = verified.displayName;
+      isGuest = Boolean(verified.isGuest);
     }
 
     // Prevent self-match / duplicate profile farming inside the same room
@@ -835,7 +840,8 @@ export class DuelRoomDO extends DurableObject<Env> {
       level,
       matchesPlayed,
       characterId,
-      introReady: false
+      introReady: false,
+      isGuest
     };
     this.combatStates.set(sessionId, createInitialPlayerCombatState(sessionId));
 
