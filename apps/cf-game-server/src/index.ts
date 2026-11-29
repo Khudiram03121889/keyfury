@@ -1,4 +1,4 @@
-import { syncGuestHistoryToUser, type Env } from './supabase.js';
+import { syncGuestHistoryToUser, syncUserAchievements, type Env } from './supabase.js';
 
 export { DuelRoomDO } from './DuelRoomDO.js';
 export { MatchmakerDO } from './MatchmakerDO.js';
@@ -78,8 +78,21 @@ export default {
     if (request.method === 'POST' && url.pathname === '/api/sync-guest-history') {
       const authHeader = request.headers.get('Authorization') || '';
       const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      const body = (await request.json().catch(() => ({}))) as { matches?: unknown[] };
-      const result = await syncGuestHistoryToUser(env, token, (body.matches as any[]) || []);
+      const body = (await request.json().catch(() => ({}))) as { matches?: unknown[]; achievements?: unknown[] };
+      const result = await syncGuestHistoryToUser(
+        env,
+        token,
+        (body.matches as any[]) || [],
+        (body.achievements as any[]) || []
+      );
+      return Response.json(result, { status: result.ok ? 200 : 400, headers });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/sync-achievements') {
+      const authHeader = request.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const body = (await request.json().catch(() => ({}))) as { achievements?: unknown[] };
+      const result = await syncUserAchievements(env, token, (body.achievements as any[]) || []);
       return Response.json(result, { status: result.ok ? 200 : 400, headers });
     }
 

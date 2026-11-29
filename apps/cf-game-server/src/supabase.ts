@@ -239,6 +239,13 @@ export interface GuestHistorySyncItem {
   mmr_delta?: number;
 }
 
+export interface AchievementSyncItem {
+  achievementId: string;
+  progress: number;
+  unlocked: boolean;
+  unlockedAt?: string;
+}
+
 function getRankTierFromMmr(mmr: number): { tier: string; division: string } {
   if (mmr < 400) return { tier: 'Bronze', division: 'III' };
   if (mmr < 800) return { tier: 'Bronze', division: 'II' };
@@ -259,10 +266,52 @@ function getRankTierFromMmr(mmr: number): { tier: string; division: string } {
   return { tier: 'Grandmaster', division: 'I' };
 }
 
+export async function syncUserAchievements(
+  env: Env,
+  accessToken: string,
+  achievements: AchievementSyncItem[]
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = getSupabaseClient(env);
+  if (!supabase) return { ok: false, error: 'Supabase not configured on worker' };
+  if (!accessToken) return { ok: false, error: 'Missing access token' };
+
+  const { data: userData, error: userErr } = await supabase.auth.getUser(accessToken);
+  if (userErr || !userData?.user?.id) {
+    return { ok: false, error: 'Invalid or expired auth token' };
+  }
+  if ((userData.user as any).is_anonymous) {
+    return { ok: false, error: 'Anonymous guest achievements stay in browser only' };
+  }
+
+  const userId = userData.user.id;
+  const rows = (Array.isArray(achievements) ? achievements : [])
+    .filter((a) => a && typeof a.achievementId === 'string' && (a.progress > 0 || a.unlocked))
+    .map((a) => ({
+      profile_id: userId,
+      achievement_id: a.achievementId,
+      progress: Math.max(0, Math.floor(Number(a.progress) || 0)),
+      unlocked: Boolean(a.unlocked),
+      unlocked_at: a.unlocked ? (a.unlockedAt || new Date().toISOString()) : null
+    }));
+
+  if (rows.length === 0) return { ok: true };
+
+  const { error } = await supabase
+    .from('user_achievements')
+    .upsert(rows, { onConflict: 'profile_id,achievement_id' });
+
+  if (error) {
+    console.error('[CF Supabase] Failed syncing user_achievements:', error.message);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
 export async function syncGuestHistoryToUser(
   env: Env,
   accessToken: string,
-  matches: GuestHistorySyncItem[]
+  matches: GuestHistorySyncItem[],
+  achievements: AchievementSyncItem[] = []
 ): Promise<{ ok: boolean; syncedCount: number; error?: string }> {
   const supabase = getSupabaseClient(env);
   if (!supabase) {
@@ -284,64 +333,99 @@ export async function syncGuestHistoryToUser(
   }
 
   const validMatches = (Array.isArray(matches) ? matches : []).slice(0, 50);
-  if (validMatches.length === 0) {
-    return { ok: true, syncedCount: 0 };
+
+  if (validMatches.length > 0) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('mmr, wins, losses, matches_played, avg_wpm, peak_wpm, accuracy')
+      .eq('id', userId)
+      .single();
+
+    let matchesPlayed = profile?.matches_played ?? 0;
+    let wins = profile?.wins ?? 0;
+    let losses = profile?.losses ?? 0;
+    let mmr = profile?.mmr ?? 1000;
+    let avgWpm = Number(profile?.avg_wpm ?? 0);
+    let peakWpm = Number(profile?.peak_wpm ?? 0);
+    let accuracy = Number(profile?.accuracy ?? 0);
+
+    let syncedCount = 0;
+    for (const item of validMatches) {
+      const wpm = Math.max(0, Math.min(250, Number(item.accepted_wpm) || 0));
+      const acc = Math.max(0, Math.min(100, Number(item.accuracy) || 0));
+      const delta = Math.max(-50, Math.min(64, Number(item.mmr_delta ?? (item.result === 'WIN' ? 24 : -16))));
+
+      const newTotal = matchesPlayed + 1;
+      avgWpm = Number((((avgWpm * matchesPlayed) + wpm) / newTotal).toFixed(2));
+      peakWpm = Math.max(peakWpm, wpm);
+      accuracy = Number((((accuracy * matchesPlayed) + acc) / newTotal).toFixed(2));
+      matchesPlayed = newTotal;
+      if (item.result === 'WIN') wins += 1;
+      else if (item.result === 'LOSS') losses += 1;
+      mmr = Math.max(0, mmr + delta);
+      syncedCount += 1;
+
+      // Also persist match + match_players row so History section loads from Supabase across devices
+      const matchUuid = crypto.randomUUID();
+      const joinedAt = item.joined_at || new Date().toISOString();
+      const resultStr = item.result === 'WIN' ? 'win' : item.result === 'LOSS' ? 'loss' : 'draw';
+      await supabase.from('matches').insert({
+        id: matchUuid,
+        rules_version: '1.6.0',
+        deck_seed: `guest-sync-${item.match_id || matchUuid}`,
+        status: 'completed',
+        started_at: joinedAt,
+        ended_at: joinedAt,
+        winner_profile_id: item.result === 'WIN' ? userId : null,
+        end_reason: 'time',
+        integrity_status: 'normal'
+      });
+      await supabase.from('match_players').insert({
+        match_id: matchUuid,
+        profile_id: userId,
+        side: 'left',
+        joined_at: joinedAt,
+        final_health: Math.max(0, Math.floor(Number(item.final_health) || 0)),
+        accepted_wpm: wpm,
+        accuracy: acc,
+        highest_combo: Math.max(0, Math.floor(Number(item.highest_combo) || 0)),
+        words_completed: Math.max(0, Math.floor(Number(item.words_completed) || 0)),
+        result: resultStr
+      });
+    }
+
+    const rank = getRankTierFromMmr(mmr);
+    const { error: updateErr } = await supabase
+      .from('profiles')
+      .update({
+        mmr,
+        wins,
+        losses,
+        matches_played: matchesPlayed,
+        placement_remaining: Math.max(0, 5 - matchesPlayed),
+        rank_tier: rank.tier,
+        rank_division: rank.division,
+        avg_wpm: avgWpm,
+        peak_wpm: peakWpm,
+        accuracy,
+        is_guest: false,
+        last_seen_at: new Date().toISOString()
+      })
+      .eq('id', userId);
+
+    if (updateErr) {
+      console.error('[CF Supabase] Failed syncing guest history to profile:', updateErr.message);
+      return { ok: false, syncedCount: 0, error: updateErr.message };
+    }
+
+    if (achievements.length > 0) {
+      await syncUserAchievements(env, accessToken, achievements);
+    }
+    return { ok: true, syncedCount };
   }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('mmr, wins, losses, matches_played, avg_wpm, peak_wpm, accuracy')
-    .eq('id', userId)
-    .single();
-
-  let matchesPlayed = profile?.matches_played ?? 0;
-  let wins = profile?.wins ?? 0;
-  let losses = profile?.losses ?? 0;
-  let mmr = profile?.mmr ?? 1000;
-  let avgWpm = Number(profile?.avg_wpm ?? 0);
-  let peakWpm = Number(profile?.peak_wpm ?? 0);
-  let accuracy = Number(profile?.accuracy ?? 0);
-
-  let syncedCount = 0;
-  for (const item of validMatches) {
-    const wpm = Math.max(0, Math.min(250, Number(item.accepted_wpm) || 0));
-    const acc = Math.max(0, Math.min(100, Number(item.accuracy) || 0));
-    const delta = Math.max(-50, Math.min(64, Number(item.mmr_delta ?? (item.result === 'WIN' ? 24 : -16))));
-
-    const newTotal = matchesPlayed + 1;
-    avgWpm = Number((((avgWpm * matchesPlayed) + wpm) / newTotal).toFixed(2));
-    peakWpm = Math.max(peakWpm, wpm);
-    accuracy = Number((((accuracy * matchesPlayed) + acc) / newTotal).toFixed(2));
-    matchesPlayed = newTotal;
-    if (item.result === 'WIN') wins += 1;
-    else if (item.result === 'LOSS') losses += 1;
-    mmr = Math.max(0, mmr + delta);
-    syncedCount += 1;
+  if (achievements.length > 0) {
+    await syncUserAchievements(env, accessToken, achievements);
   }
-
-  const rank = getRankTierFromMmr(mmr);
-  const { error: updateErr } = await supabase
-    .from('profiles')
-    .update({
-      mmr,
-      wins,
-      losses,
-      matches_played: matchesPlayed,
-      placement_remaining: Math.max(0, 5 - matchesPlayed),
-      rank_tier: rank.tier,
-      rank_division: rank.division,
-      avg_wpm: avgWpm,
-      peak_wpm: peakWpm,
-      accuracy,
-      is_guest: false,
-      last_seen_at: new Date().toISOString()
-    })
-    .eq('id', userId);
-
-  if (updateErr) {
-    console.error('[CF Supabase] Failed syncing guest history to profile:', updateErr.message);
-    return { ok: false, syncedCount: 0, error: updateErr.message };
-  }
-
-  return { ok: true, syncedCount };
+  return { ok: true, syncedCount: 0 };
 }

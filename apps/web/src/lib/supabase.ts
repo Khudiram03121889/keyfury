@@ -209,6 +209,30 @@ export async function migrateGuestDataToProfile(
     const guestHistoryRaw = localStorage.getItem(`keyfury_history_${oldGuestId}`);
     const guestHistory: MatchHistoryItem[] = guestHistoryRaw ? JSON.parse(guestHistoryRaw) : [];
 
+    const guestAchRaw = localStorage.getItem(`keyfury_achievements_${oldGuestId}`);
+    const guestAch: UserAchievement[] = guestAchRaw ? JSON.parse(guestAchRaw) : [];
+
+    if (guestAch.length > 0) {
+      const targetAchRaw = localStorage.getItem(`keyfury_achievements_${targetUserId}`);
+      const targetAch: UserAchievement[] = targetAchRaw ? JSON.parse(targetAchRaw) : [];
+      const mergedAchMap = new Map<string, UserAchievement>();
+      targetAch.forEach((a) => mergedAchMap.set(a.achievementId, a));
+      guestAch.forEach((g) => {
+        const existing = mergedAchMap.get(g.achievementId);
+        if (!existing) {
+          mergedAchMap.set(g.achievementId, g);
+        } else {
+          mergedAchMap.set(g.achievementId, {
+            achievementId: g.achievementId,
+            progress: Math.max(existing.progress, g.progress),
+            unlocked: existing.unlocked || g.unlocked,
+            unlockedAt: existing.unlockedAt || g.unlockedAt
+          });
+        }
+      });
+      localStorage.setItem(`keyfury_achievements_${targetUserId}`, JSON.stringify(Array.from(mergedAchMap.values())));
+    }
+
     if (guestHistory.length > 0) {
       const targetHistoryRaw = localStorage.getItem(`keyfury_history_${targetUserId}`);
       const targetHistory: MatchHistoryItem[] = targetHistoryRaw ? JSON.parse(targetHistoryRaw) : [];
@@ -218,26 +242,27 @@ export async function migrateGuestDataToProfile(
         ...targetHistory
       ].slice(0, 50);
       localStorage.setItem(`keyfury_history_${targetUserId}`, JSON.stringify(merged));
+    }
 
-      // Sync to Supabase profile + Global Leaderboard via Cloudflare Worker (authoritative service_role)
-      if (accessToken) {
-        try {
-          await fetch(`${getGameServerHttpBase()}/api/sync-guest-history`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${accessToken}`
-            },
-            body: JSON.stringify({ matches: guestHistory })
-          });
-        } catch (err) {
-          console.warn('[GuestMigration] Failed syncing guest history to server:', err);
-        }
+    // Sync to Supabase profile + match_players + user_achievements + Global Leaderboard via Worker
+    if (accessToken && (guestHistory.length > 0 || guestAch.length > 0)) {
+      try {
+        await fetch(`${getGameServerHttpBase()}/api/sync-guest-history`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ matches: guestHistory, achievements: guestAch })
+        });
+      } catch (err) {
+        console.warn('[GuestMigration] Failed syncing guest history to server:', err);
       }
     }
 
     // Clean up temporary guest storage so it is only migrated once
     localStorage.removeItem(`keyfury_history_${oldGuestId}`);
+    localStorage.removeItem(`keyfury_achievements_${oldGuestId}`);
     localStorage.removeItem(`keyfury_profile_${oldGuestId}`);
     localStorage.removeItem('keyfury_pending_guest_id');
 
@@ -1041,6 +1066,7 @@ export async function getLeaderboard(limit = 100, offset = 0): Promise<UserProfi
 export const getGlobalLeaderboard = (limit = 100) => getLeaderboard(limit, 0);
 
 export async function getMatchHistory(userId: string, limit = 10): Promise<MatchHistoryItem[]> {
+  let remoteHistory: MatchHistoryItem[] = [];
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -1051,9 +1077,9 @@ export async function getMatchHistory(userId: string, limit = 10): Promise<Match
         .limit(limit);
 
       if (!error && data && data.length > 0) {
-        return data.map((d: any) => ({
+        remoteHistory = data.map((d: any) => ({
           match_id: d.match_id,
-          result: d.result,
+          result: (String(d.result || '').toUpperCase() || 'LOSS') as 'WIN' | 'LOSS' | 'DRAW',
           final_health: d.final_health,
           accepted_wpm: Number(d.accepted_wpm),
           accuracy: Number(d.accuracy),
@@ -1070,15 +1096,17 @@ export async function getMatchHistory(userId: string, limit = 10): Promise<Match
   }
 
   const localHistory: MatchHistoryItem[] = JSON.parse(localStorage.getItem(`keyfury_history_${userId}`) || '[]');
-  // ponytail: filter out any existing duplicate records from previous runs
-  const uniqueHistory = localHistory.filter((item, index, self) =>
+  const combined = [...remoteHistory, ...localHistory];
+  // ponytail: deduplicate across remote & local by match_id or matching timestamp/stats
+  const uniqueHistory = combined.filter((item, index, self) =>
     index === self.findIndex((t) => (
       t.match_id === item.match_id ||
-      (t.result === item.result &&
+      (String(t.result).toUpperCase() === String(item.result).toUpperCase() &&
        t.accepted_wpm === item.accepted_wpm &&
        Math.abs(new Date(t.joined_at).getTime() - new Date(item.joined_at).getTime()) < 5000)
     ))
   );
+  uniqueHistory.sort((a, b) => new Date(b.joined_at).getTime() - new Date(a.joined_at).getTime());
   return uniqueHistory.slice(0, limit);
 }
 
@@ -1347,6 +1375,23 @@ export async function saveMatchStats(
   });
 
   localStorage.setItem(`keyfury_achievements_${userId}`, JSON.stringify(updatedAchievements));
+
+  // Persist achievements to Supabase for signed-in (non-anonymous) users via Cloudflare Worker
+  if (supabase) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token && session.user?.id === userId && !(session.user as any).is_anonymous) {
+        void fetch(`${getGameServerHttpBase()}/api/sync-achievements`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({ achievements: updatedAchievements })
+        }).catch(() => {});
+      }
+    } catch (_e) {}
+  }
 
   return { newAchievements: newlyUnlocked };
 }
