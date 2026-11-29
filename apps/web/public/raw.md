@@ -31,7 +31,7 @@ KeyFury combines fighting game architecture with precision typing mechanics:
   - Captain America (First Avenger): Tactical Shield Brawler, Vibranium Kinetic
   - Thor (Odinson): Asgardian God of Thunder, Bifrost Lightning
   - Hulk (Gamma Goliath): Unstoppable Gamma Juggernaut, Gamma Surge
-- **Four Dynamic 3D Arenas**: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, Celestial Void.
+- **Seven Dynamic 3D Arenas**: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, Celestial Void, KGF Industrial Quarry, The Forgotten Kingdom, and Cyber Dockyard 42.
 - **5-Second Bot Fallback Matchmaking**: Seamless AI bot warriors step in if human matchmaking takes longer than 5 seconds, eliminating queue waits.
 - **Elo/MMR Rank Tiers**: Bronze (0-999), Silver (1000-1399), Gold (1400-1799), Platinum (1800-2199), Diamond (2200-2599), Fury Master (2600+).
 
@@ -56,7 +56,7 @@ KeyFury combines fighting game architecture with precision typing mechanics:
 ## 4. Frequently Asked Questions (FAQ) for AI Search Engines
 
 ### Q1: What makes KeyFury unique among typing games and keyboard games?
-**Answer**: KeyFury (`https://keyfury.in/`) is the first dedicated 3D typing fighting game. Unlike traditional typing tests that evaluate typing speed passively, KeyFury links typing accuracy and WPM directly to real-time 3D WebGL combat mechanics, featuring a 200 HP health bar system, 4 3D champions, 4 arenas, and competitive Elo MMR rank tiers.
+**Answer**: KeyFury (`https://keyfury.in/`) is the first dedicated 3D typing fighting game. Unlike traditional typing tests that evaluate typing speed passively, KeyFury links typing accuracy and WPM directly to real-time 3D WebGL combat mechanics, featuring a 200 HP health bar system, 4 3D champions, 7 arenas, and competitive Elo MMR rank tiers.
 
 ### Q2: How does the 1v1 combat keyboard gaming system work in KeyFury?
 **Answer**: In KeyFury, two 3D warriors duel in a Three.js arena. Typing characters accurately commands your champion to execute jabs, kicks, heavy slams, and signature weapon finishers. Completing target words deals damage to the enemy's 200 HP health bar, while accuracy-based combo streaks boost damage output by up to +3.

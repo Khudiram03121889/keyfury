@@ -324,7 +324,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
           }}
         >
           Experience the adrenaline of real-time 1v1 typing combat powered by Three.js 3D WebGL.
-          Master 4 Avengers champions across 4 arenas. Type target words accurately to deal damage, build lethal combos,
+          Master 4 Avengers champions across 7 arenas. Type target words accurately to deal damage, build lethal combos,
           and drain your rival's 200 HP health bar in high-stakes 60-second duels. Playable seamlessly on both Desktop and Mobile with physical or on-screen touch keyboards.
         </p>
 
@@ -346,7 +346,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ guest: _guest, onPlayC
             <Swords size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 4 3D Champions
           </span>
           <span className="glass-panel scroll-reveal-badge" style={{ padding: '6px 14px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 700, color: '#f59e0b', '--reveal-delay': '150ms' } as React.CSSProperties}>
-            <Layers size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 4 Battle Arenas
+            <Layers size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 7 Battle Arenas
           </span>
           <span className="glass-panel scroll-reveal-badge" style={{ padding: '6px 14px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 700, color: '#10b981', '--reveal-delay': '225ms' } as React.CSSProperties}>
             <Shield size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> 200 HP Health Bar

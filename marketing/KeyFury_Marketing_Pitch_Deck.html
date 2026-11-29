@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyFury — Live Launch Marketing &amp; Growth Pitch Deck</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #050b18;
+      --bg-panel: rgba(15, 23, 42, 0.88);
+      --border-cyan: rgba(56, 189, 248, 0.35);
+      --cyan: #38bdf8;
+      --magenta: #ec4899;
+      --amber: #f59e0b;
+      --green: #4ade80;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #02050c;
+      color: var(--text);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    /* Top Control Bar */
+    .deck-controls {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(10, 15, 29, 0.9);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-cyan);
+      border-radius: 999px;
+      padding: 6px 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+
+    .deck-controls button {
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .deck-controls button:hover {
+      background: var(--cyan);
+      color: #050b18;
+    }
+
+    .slide-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--cyan);
+      min-width: 58px;
+      text-align: center;
+    }
+
+    /* Viewport Stage */
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 58px 24px 28px;
+    }
+
+    .slide {
+      display: none;
+      width: min(1280px, 100%);
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 90px);
+      background:
+        radial-gradient(circle at 12% 15%, rgba(56, 189, 248, 0.14), transparent 42%),
+        radial-gradient(circle at 88% 85%, rgba(236, 72, 153, 0.14), transparent 45%),
+        linear-gradient(145deg, #050b18 0%, #0b1326 60%, #070c1a 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.35);
+      border-radius: 20px;
+      padding: 36px 44px 32px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(56, 189, 248, 0.06);
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .slide.active {
+      display: flex;
+      animation: slideFade 0.25s ease-out;
+    }
+
+    @keyframes slideFade {
+      from { opacity: 0; transform: translateY(8px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Subtle cyber grid overlay */
+    .slide::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .slide > * { position: relative; z-index: 1; }
+
+    /* Header & Footer inside Slide */
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .eyebrow .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--magenta);
+      box-shadow: 0 0 10px var(--magenta);
+    }
+
+    .brand-mini {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 0.85rem;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+
+    .brand-mini img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid var(--border-cyan);
+    }
+
+    .slide-title {
+      font-size: clamp(1.6rem, 2.8vw, 2.35rem);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.6px;
+      margin-bottom: 8px;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .slide-subtitle {
+      font-size: 0.96rem;
+      color: var(--muted);
+      max-width: 860px;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 10px;
+      margin-top: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Grids & Cards */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .grid-7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .card-cyan { border-color: rgba(56, 189, 248, 0.45); box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.06); }
+    .card-pink { border-color: rgba(236, 72, 153, 0.45); box-shadow: inset 0 0 20px rgba(236, 72, 153, 0.06); }
+    .card-amber { border-color: rgba(245, 158, 11, 0.45); box-shadow: inset 0 0 20px rgba(245, 158, 11, 0.06); }
+    .card-green { border-color: rgba(74, 222, 128, 0.45); box-shadow: inset 0 0 20px rgba(74, 222, 128, 0.06); }
+    .card-red { border-color: rgba(239, 68, 68, 0.45); box-shadow: inset 0 0 20px rgba(239, 68, 68, 0.06); }
+
+    .card h3 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card p, .card li {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .card ul { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .card li::before { content: "▸ "; color: var(--cyan); font-weight: 800; }
+
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 800;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--cyan);
+      width: fit-content;
+    }
+
+    /* Slide 1 Hero */
+    .hero-wrap {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 28px;
+      align-items: center;
+      height: 100%;
+    }
+
+    .hero-title {
+      font-size: clamp(2.4rem, 4.5vw, 3.6rem);
+      font-weight: 900;
+      line-height: 1.03;
+      letter-spacing: -1px;
+      margin: 12px 0;
+    }
+
+    .hero-title span {
+      background: linear-gradient(90deg, #38bdf8, #ec4899);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stat-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 12px;
+      padding: 10px 14px;
+      min-width: 110px;
+    }
+
+    .stat-box .num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: var(--cyan);
+    }
+
+    .stat-box .lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .hero-visual {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1.5px solid rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 40px rgba(56, 189, 248, 0.2);
+      background: #070d1d;
+    }
+
+    .hero-visual img.og {
+      width: 100%;
+      height: 280px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .hero-visual-bar {
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      background: rgba(5, 11, 24, 0.95);
+    }
+
+    /* Champion Cards */
+    .champ-card {
+      background: rgba(15, 23, 42, 0.88);
+      border-radius: 14px;
+      padding: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+    }
+
+    .champ-card img {
+      width: 100%;
+      height: 135px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: radial-gradient(circle, rgba(255,255,255,0.06), transparent 72%);
+    }
+
+    /* Arena Strip */
+    .arena-mini {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .arena-mini img {
+      width: 100%;
+      height: 76px;
+      object-fit: cover;
+    }
+
+    .arena-mini span {
+      padding: 6px 6px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-align: center;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    /* Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: left;
+    }
+
+    th {
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .kf-col {
+      background: rgba(56, 189, 248, 0.09);
+      color: var(--cyan);
+      font-weight: 800;
+    }
+
+    /* Print / PDF Export */
+    @media print {
+      body { background: #050b18; overflow: visible; height: auto; }
+      .deck-controls { display: none !important; }
+      .stage { padding: 0; display: block; height: auto; }
+      .slide {
+        display: flex !important;
+        width: 100%;
+        height: 100vh;
+        max-height: none;
+        border-radius: 0;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-controls">
+    <button onclick="prevSlide()">← Prev</button>
+    <span class="slide-counter" id="counter">01 / 10</span>
+    <button onclick="nextSlide()">Next →</button>
+    <button onclick="toggleFullscreen()">⛶ Fullscreen</button>
+    <button onclick="window.print()">🖨 Export PDF</button>
+  </div>
+
+  <main class="stage">
+    <!-- SLIDE 1: TITLE & POSITIONING -->
+    <section class="slide active" data-title="Cover">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> LIVE LAUNCH CAMPAIGN PITCH DECK • AVENGERS EDITION</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <div class="hero-wrap">
+          <div>
+            <span class="pill">FREE BROWSER 3D WEBGL ESPORTS</span>
+            <h1 class="hero-title">KEY<span>FURY</span><br />Type Words.<br />KO Rivals.</h1>
+            <p style="color: var(--muted); font-size: 1rem; line-height: 1.5; max-width: 540px;">
+              The first free, cross-platform <strong>3D WebGL Typing Fighting Game</strong>. Every keystroke powers real-time Avengers martial arts combos across 7 cinematic Three.js arenas — on Desktop, Mobile Web, and Android APK.
+            </p>
+            <div class="stat-row">
+              <div class="stat-box"><div class="num">4</div><div class="lbl">3D Avengers</div></div>
+              <div class="stat-box"><div class="num">7</div><div class="lbl">3D Arenas</div></div>
+              <div class="stat-box"><div class="num">7</div><div class="lbl">Camera Angles</div></div>
+              <div class="stat-box"><div class="num">$0</div><div class="lbl">Free To Play</div></div>
+            </div>
+          </div>
+          <div class="hero-visual">
+            <img class="og" src="../apps/web/public/og-image.png" alt="KeyFury 3D Combat" />
+            <div class="hero-visual-bar">
+              <span style="color: var(--green);">● LIVE NOW: KEYFURY.IN</span>
+              <span style="color: var(--cyan);">YT @keyfurytype • IG @keyfury.in</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>KEYFURY AVENGERS LIVE LAUNCH</span>
+        <span>SLIDE 01 / 10 — POSITIONING</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: THE PROBLEM & OPPORTUNITY -->
+    <section class="slide" data-title="Problem & Opportunity">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 02 // MARKET GAP</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Typing Tests Are Passive. Fighting Games Have Friction.</h2>
+        <p class="slide-subtitle">Millions type daily for fun or competition, yet legacy platforms offer zero combat stakes — while traditional 3D fighters require heavy downloads and controllers.</p>
+        <div class="grid-3">
+          <div class="card card-red">
+            <h3>😴 Legacy Typing Sites</h3>
+            <ul>
+              <li>Solo static WPM timers (Monkeytype) or 2D car sprites (TypeRacer)</li>
+              <li>No health bar tension, no defense, no knockouts</li>
+              <li>Low entertainment value for Shorts, Reels &amp; spectator clips</li>
+            </ul>
+          </div>
+          <div class="card card-amber">
+            <h3>🧱 Traditional Fighting Games</h3>
+            <ul>
+              <li>50+ GB installs, paid licenses, steep controller execution barrier</li>
+              <li>No browser instant-play guest funnel</li>
+              <li>Disconnected from everyday keyboard/mobile skill</li>
+            </ul>
+          </div>
+          <div class="card card-cyan">
+            <h3>⚡ The KeyFury White Space</h3>
+            <ul>
+              <li>60-second adrenaline 1v1 3D WebGL duels in any browser</li>
+              <li>Every mistake costs <strong style="color:#ef4444;">-2 HP</strong>; streaks unleash finishers</li>
+              <li>Built-in viral visual hooks: superhero finishers + WPM flexing</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>POSITIONED AGAINST MONKEYTYPE, TYPERACER &amp; TYPING OF THE DEAD</span>
+        <span>SLIDE 02 / 10 — THE GAP</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: CORE COMBAT ENGINE -->
+    <section class="slide" data-title="Combat Mechanics">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 03 // PRODUCT MECHANICS</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Server-Authoritative 1v1 Typing Combat (200 HP / 60s)</h2>
+        <p class="slide-subtitle">Every completed word triggers synchronized Three.js bone-rigged attacks, hit-stop camera shake, particle VFX, and procedural audio synthesis.</p>
+        <div class="grid-4">
+          <div class="card card-cyan">
+            <span class="pill">1–4 CHARS</span>
+            <h3>👊 Fast Jab</h3>
+            <p><strong style="color:#fff;">2 Base DMG.</strong> Instant close-range rhythm strikes to pressure early.</p>
+          </div>
+          <div class="card card-amber">
+            <span class="pill">5–7 CHARS</span>
+            <h3>🦵 Power Kick</h3>
+            <p><strong style="color:#fff;">3 Base DMG.</strong> Mid-range kicks that punish slow recovery.</p>
+          </div>
+          <div class="card card-pink">
+            <span class="pill">8–10 CHARS</span>
+            <h3>💥 Heavy Slam</h3>
+            <p><strong style="color:#fff;">4 Base DMG.</strong> High-impact knockback + screen shake.</p>
+          </div>
+          <div class="card card-green">
+            <span class="pill">11+ / COMBO</span>
+            <h3>⚡ Weapon Finisher</h3>
+            <p><strong style="color:#fff;">6 Base DMG.</strong> Unibeam, Shield Throw, Mjolnir Lightning, Gamma Smash.</p>
+          </div>
+        </div>
+        <div class="grid-3" style="margin-top: 14px;">
+          <div class="card">
+            <h3>🔥 Tiered Combo Overdrive</h3>
+            <p>3x Streak: <strong style="color:#f59e0b;">+1 DMG Power Strike</strong> • 5x: <strong style="color:#ef4444;">+2 Weapon Finisher</strong> • 8x+: <strong style="color:#ec4899;">+3 Overdrive</strong>.</p>
+          </div>
+          <div class="card">
+            <h3>🩸 -2 HP Error Penalty</h3>
+            <p>Every typo subtracts <strong style="color:#ef4444;">-2 HP</strong> immediately with <strong style="color:#4ade80;">0ms lockout</strong> — anti-mashing tension.</p>
+          </div>
+          <div class="card">
+            <h3>🎬 5-Act Cinematic Intro</h3>
+            <p>Thunder splash → Stage sweep → P1 Spotlight → P2 Spotlight → 3-2-1 FIGHT!</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>MATCH RULES V1.6.0 • SEEDED FAIR WORD DECKS</span>
+        <span>SLIDE 03 / 10 — COMBAT ENGINE</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: AVENGERS ROSTER & 7 ARENAS -->
+    <section class="slide" data-title="Champions & Arenas">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 04 // AVENGERS ROSTER &amp; 7 ARENAS</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">4 Avengers 3D Heroes Across 7 High-Contrast Battle Arenas</h2>
+        <div class="grid-4" style="margin-bottom: 14px;">
+          <div class="champ-card" style="border-color: rgba(239, 68, 68, 0.5);">
+            <img src="../apps/web/public/assets/characters/ironman.png" alt="Iron Man" />
+            <strong style="color:#ef4444;">Iron Man (Mark 85)</strong>
+            <span style="font-size:0.74rem; color:var(--muted);">Unibeam &amp; Micro-Missiles</span>
+          </div>
+          <div class="champ-card" style="border-color: rgba(59, 130, 246, 0.5);">
+            <img src="../apps/web/public/assets/characters/captain_america.jpg" alt="Captain America" />
+            <strong style="color:#60a5fa;">Captain America</strong>
+            <span style="font-size:0.74rem; color:var(--muted);">Vibranium Shield Ricochet</span>
+          </div>
+          <div class="champ-card" style="border-color: rgba(56, 189, 248, 0.5);">
+            <img src="../apps/web/public/assets/characters/thor.jpg" alt="Thor" />
+            <strong style="color:#38bdf8;">Thor Odinson</strong>
+            <span style="font-size:0.74rem; color:var(--muted);">Mjolnir Skyward Thunder</span>
+          </div>
+          <div class="champ-card" style="border-color: rgba(34, 197, 94, 0.5);">
+            <img src="../apps/web/public/assets/characters/hulk.jpg" alt="Hulk" />
+            <strong style="color:#4ade80;">Hulk (Gamma Goliath)</strong>
+            <span style="font-size:0.74rem; color:var(--muted);">2.45m Worldbreaker Smash</span>
+          </div>
+        </div>
+        <div class="grid-7">
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/highland_sanctuary.jpg" alt="Highland Sanctuary" /><span>Highland Sanctuary</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/cyber_rooftop.jpg" alt="Cyber Rooftop" /><span>Cyber Rooftop</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/volcanic_caldera.jpg" alt="Volcanic Caldera" /><span>Volcanic Caldera</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/celestial_void.jpg" alt="Celestial Void" /><span>Celestial Void</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/quarry_3d.png" alt="KGF Quarry" /><span>KGF Quarry</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/forgotten_kingdom.png" alt="Forgotten Kingdom" /><span>Forgotten Kingdom</span></div>
+          <div class="arena-mini"><img src="../apps/web/src/assets/arenas/cyber_dockyard.png" alt="Cyber Dockyard 42" /><span>Cyber Dockyard 42</span></div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>4 GLB RIGS + 4 GLB ARENAS + 3 PROCEDURAL THREE.JS STAGES</span>
+        <span>SLIDE 04 / 10 — CONTENT ARSENAL</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: RETENTION, COMPETITIVE MOAT & CROSS-PLAY -->
+    <section class="slide" data-title="Moat & Retention">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 05 // COMPETITIVE MOAT</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Why KeyFury Converts First-Time Viewers Into Repeat Players</h2>
+        <div class="grid-2" style="margin-bottom: 14px;">
+          <div class="card card-cyan">
+            <h3>⚔️ Zero-Friction Retention Architecture</h3>
+            <ul>
+              <li><strong>Instant Guest Entry:</strong> 1 click / Enter keystroke — zero signup wall</li>
+              <li><strong>5-Second Bot Fallback:</strong> Novice (35) → Fighter (60) → Pro (90) → Adaptive (130 WPM)</li>
+              <li><strong>7 Ranked Tiers:</strong> Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster (3200+)</li>
+              <li><strong>28 Achievements &amp; Friends:</strong> Warrior ID invites + real-time duel notifications</li>
+              <li><strong>1080×1080 Match Card:</strong> Instant downloadable trophy card built for Stories/X</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>📊 Category Comparison</h3>
+            <table>
+              <thead>
+                <tr><th>Feature</th><th class="kf-col">KeyFury</th><th>Monkeytype</th><th>TypeRacer</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Engine</td><td class="kf-col">True 3D WebGL</td><td>2D Text</td><td>2D Track</td></tr>
+                <tr><td>Combat</td><td class="kf-col">200 HP + KO</td><td>Solo Timer</td><td>Race</td></tr>
+                <tr><td>Error Rule</td><td class="kf-col">-2 HP Penalty</td><td>Acc % Drop</td><td>Car Stops</td></tr>
+                <tr><td>Platforms</td><td class="kf-col">PC + Mobile + APK</td><td>PC Web</td><td>PC Web</td></tr>
+                <tr><td>Queue Wait</td><td class="kf-col">Max 5s (AI Bot)</td><td>Solo Only</td><td>Lobby Wait</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>BUILT-IN VIRAL LOOPS: CHALLENGE LINKS + 1:1 RESULT CARDS</span>
+        <span>SLIDE 05 / 10 — COMPETITIVE MOAT</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: TARGET AUDIENCE SEGMENTS -->
+    <section class="slide" data-title="Target Audience">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 06 // TARGET SEGMENTS</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">4 High-Intent Audience Clusters We Can Reach For $0</h2>
+        <div class="grid-2">
+          <div class="card card-cyan">
+            <span class="pill">CLUSTER 01</span>
+            <h3>⌨️ Speed Typers &amp; Mechanical Keyboard Fans</h3>
+            <p><strong>Where:</strong> r/MechanicalKeyboards, Monkeytype Discords, Keyboard ASMR Shorts/Reels.<br /><strong>Hook:</strong> "120 WPM Overdrive + Sound Synth" &amp; "-2 HP typo pressure."</p>
+          </div>
+          <div class="card card-pink">
+            <span class="pill">CLUSTER 02</span>
+            <h3>🦸 Superhero &amp; Casual Action Gamers</h3>
+            <p><strong>Where:</strong> YouTube Shorts, Instagram Reels, Marvel gaming edits.<br /><strong>Hook:</strong> Iron Man Unibeam vs Thor Skyward Thunderstrike 3D finishers.</p>
+          </div>
+          <div class="card card-amber">
+            <span class="pill">CLUSTER 03</span>
+            <h3>💻 Developers, Students &amp; Study Break Players</h3>
+            <p><strong>Where:</strong> X/Twitter, Hacker News, college Discords, Coding TikTok/Reels.<br /><strong>Hook:</strong> "No install. 60-second browser duel against your friend's WPM."</p>
+          </div>
+          <div class="card card-green">
+            <span class="pill">CLUSTER 04</span>
+            <h3>📱 Mobile Touch Warriors &amp; Android Gamers</h3>
+            <p><strong>Where:</strong> Mobile gaming Reels, Indian gaming Shorts, APK showcases.<br /><strong>Hook:</strong> "PC Keyboard vs Mobile Thumb — Portrait 3D Fight Mode."</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>TAILORED CREATIVE PER SEGMENT • ZERO PAID ADS REQUIRED</span>
+        <span>SLIDE 06 / 10 — AUDIENCE</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: MULTI-ANGLE VISUAL SYSTEM -->
+    <section class="slide" data-title="Visual & Camera System">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 07 // VISUAL SCHEMAS &amp; MULTI-ANGLE FILMING</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Broadcast-Grade Multi-Angle Capture Built Directly Into KeyFury</h2>
+        <div class="grid-2">
+          <div class="card card-cyan">
+            <h3>🎥 7 Native Camera Presets + Studio Viewer</h3>
+            <ul>
+              <li><strong class="mono">F (Front 25°)</strong> — Tight impact &amp; chest-beam focus</li>
+              <li><strong class="mono">L / R (45° Flank)</strong> — Over-the-shoulder duel POV</li>
+              <li><strong class="mono">S (Spider Cam 50°)</strong> — Swooping esports broadcast cable</li>
+              <li><strong class="mono">T (Top 60°)</strong> — Tactical overhead shockwave view</li>
+              <li><strong class="mono">B (Back 40°) &amp; W (Wide)</strong> — Dramatic reversals &amp; full-map epics</li>
+              <li><strong class="mono">viewer.html</strong> — Isolated clean-bg 3D poses &amp; wireframe/bone flex</li>
+            </ul>
+          </div>
+          <div class="card card-pink">
+            <h3>🎨 4 Standardized Campaign Visual Schemas</h3>
+            <ul>
+              <li><strong style="color:#38bdf8;">Schema A — Cyber Esports:</strong> #050b18 + Cyan + Overdrive Magenta</li>
+              <li><strong style="color:#f59e0b;">Schema B — Hero Elemental:</strong> Red/Gold, Cobalt, Storm Cyan, Gamma Green</li>
+              <li><strong style="color:#a855f7;">Schema C — Arena Contrast:</strong> Neon Night vs Molten Lava vs Daylight</li>
+              <li><strong style="color:#4ade80;">Schema D — ASMR / Clean HUD:</strong> 1.5x zoomed JetBrains Mono word strip + keystrokes</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>PROGRAMMATIC HOOKS: __setCameraPreset() • __triggerAttack() • __threeCamera</span>
+        <span>SLIDE 07 / 10 — CINEMATOGRAPHY</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: 12-VIDEO LAUNCH MATRIX & AUTOMATION -->
+    <section class="slide" data-title="12-Video Matrix & Automation">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 08 // $0 CONTENT &amp; AUTOMATION ENGINE</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Minimum 12-Video Launch Matrix + Agent Automation Pipeline</h2>
+        <div class="grid-2">
+          <div class="card card-amber">
+            <h3>🎬 Minimum 12 Videos (4 Product + 8 Marketing)</h3>
+            <ul>
+              <li><strong>4 Product Videos:</strong> Official 45s Launch Trailer, 60s Combat Deep-Dive, Cross-Play PC+Mobile Walkthrough, Ranked/Bots/Match-Card Tour.</li>
+              <li><strong>8 Marketing Videos:</strong> Monkeytype vs KeyFury Hook, 4 Avengers Finisher Spotlights, 7-Arenas / 7-Camera Match-Cut, Pro 90 WPM Bot Challenge, Keyboard vs Mobile Thumb, ASMR 120 WPM Overdrive, "-2 HP Typo Choke" Drama, Behind-the-Scenes 3D Rig Showcase.</li>
+            </ul>
+          </div>
+          <div class="card card-green">
+            <h3>🤖 100% Free Agent Automation Stack</h3>
+            <ul>
+              <li><strong>1. Capture Agent (Playwright):</strong> Auto-types words, triggers finishers, switches <span class="mono">F/L/R/S/T/B/W</span> angles at 60 FPS.</li>
+              <li><strong>2. Compose Agent (HyperFrames):</strong> Wraps raw WebGL captures in 9:16 &amp; 16:9 templates with kinetic captions, zoomed word strip, &amp; SFX.</li>
+              <li><strong>3. Schedule Free:</strong> Native batch scheduling in <strong>YouTube Studio</strong> &amp; <strong>Meta Business Suite</strong> (@keyfurytype &amp; @keyfury.in).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>1 CAPTURE SESSION → MULTI-ANGLE REELS + SHORTS + YOUTUBE 16:9</span>
+        <span>SLIDE 08 / 10 — PRODUCTION ENGINE</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: 90-DAY FREE LAUNCH ROADMAP -->
+    <section class="slide" data-title="90-Day Roadmap">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 09 // 90-DAY $0 EXECUTION PLAN</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Phased Organic Rollout: Foundation → Daily Velocity → Community</h2>
+        <div class="grid-3">
+          <div class="card card-cyan">
+            <span class="pill">DAYS 1–14</span>
+            <h3>🚀 Launch Foundation</h3>
+            <ul>
+              <li>Deploy 7-arena SEO/LLMO site update (live!)</li>
+              <li>Produce all 4 Product Videos + first 4 Marketing Shorts</li>
+              <li>Launch official Avengers trailer on YouTube &amp; pinned IG Reel</li>
+              <li>Submit to Product Hunt, itch.io &amp; web-game directories</li>
+            </ul>
+          </div>
+          <div class="card card-pink">
+            <span class="pill">DAYS 15–45</span>
+            <h3>🔥 Daily Short-Form Flywheel</h3>
+            <ul>
+              <li>Publish 5 Shorts/Reels per week via free native schedulers</li>
+              <li>Run "Beat Pro 90 WPM Bot" &amp; Challenge Link threads on Reddit/Discord</li>
+              <li>Drop Three.js 3D rig devlog on r/threejs, r/webdev &amp; HN</li>
+            </ul>
+          </div>
+          <div class="card card-green">
+            <span class="pill">DAYS 46–90</span>
+            <h3>🏆 Tournaments &amp; UGC</h3>
+            <ul>
+              <li>Host weekend 1v1 Knock-Out Brackets recorded via Spider Cam</li>
+              <li>Spotlight community 1080×1080 Match Cards weekly</li>
+              <li>Crown Season 1 Grandmaster (3200+ MMR) champion</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>ZERO AD SPEND • COMPOUNDING ORGANIC SEARCH + SHORT-FORM REACH</span>
+        <span>SLIDE 09 / 10 — 90-DAY ROADMAP</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: KPIs & IMMEDIATE NEXT STEPS -->
+    <section class="slide" data-title="Metrics & Next Actions">
+      <div class="slide-header">
+        <div class="eyebrow"><span class="dot"></span> 10 // TARGET KPIs &amp; NEXT ACTIONS</div>
+        <div class="brand-mini"><img src="../apps/web/public/logo.jpg" alt="KeyFury" /> KEYFURY.IN</div>
+      </div>
+      <div class="slide-body">
+        <h2 class="slide-title">Measuring Launch Impact &amp; Immediate Execution Checklist</h2>
+        <div class="grid-2">
+          <div class="card card-cyan">
+            <h3>📈 North-Star Funnel Metrics</h3>
+            <ul>
+              <li><strong>Hook Retention (0–3s):</strong> &gt;65% stay rate on Shorts/Reels</li>
+              <li><strong>Completion Rate:</strong> &gt;80% average watch duration on 15–22s clips</li>
+              <li><strong>Bio → Match Activation:</strong> Guest 1-click entry within 10s of landing</li>
+              <li><strong>Viral K-Factor:</strong> Friend Challenge links + Match Card downloads</li>
+            </ul>
+          </div>
+          <div class="card card-amber">
+            <h3>✅ Ready To Execute Next</h3>
+            <ul>
+              <li><strong>Step 1:</strong> Review <span class="mono">marketing/KEYFURY_VIDEO_PRODUCTION_GUIDE.md</span></li>
+              <li><strong>Step 2:</strong> Run Playwright multi-angle capture script across all 4 heroes &amp; 7 arenas</li>
+              <li><strong>Step 3:</strong> Render Videos #1–#4 in HyperFrames (16:9 + 9:16)</li>
+              <li><strong>Step 4:</strong> Queue Week 1–2 uploads on YouTube Studio &amp; Meta Business Suite</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>KEYFURY.IN • @KEYFURYTYPE • @KEYFURY.IN</span>
+        <span>SLIDE 10 / 10 — EXECUTE</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('counter');
+    let idx = 0;
+
+    function showSlide(n) {
+      idx = (n + slides.length) % slides.length;
+      slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+      counter.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    }
+
+    function nextSlide() { showSlide(idx + 1); }
+    function prevSlide() { showSlide(idx - 1); }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        prevSlide();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      }
+    });
+  </script>
+</body>
+</html>

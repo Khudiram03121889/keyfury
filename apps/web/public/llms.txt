@@ -18,7 +18,7 @@ KeyFury bridges typing speed benchmarks and competitive fighting games. Players 
   - **Captain America (First Avenger)**: Tactical Shield Brawler wielding an unbreakable Vibranium Shield.
   - **Thor (Odinson)**: Asgardian God of Thunder commanding Mjolnir and Bifrost lightning strikes.
   - **Hulk (Gamma Goliath)**: Gamma Juggernaut unleashing seismic ground slams and thunderclaps.
-- **4 Cinematic Arenas**: Highland Sanctuary (Zen Mist Temple), Cyber Rooftop (Neo-Kyoto Skyway), Volcanic Caldera (Obsidian Lava Ring), and Celestial Void (Cosmic Astral Monolith).
+- **7 Cinematic Arenas**: Highland Sanctuary (Zen Mist Temple), Cyber Rooftop (Neo-Kyoto Skyway), Volcanic Caldera (Obsidian Lava Ring), Celestial Void (Cosmic Astral Monolith), KGF Industrial Quarry (Deep Dust Basin), The Forgotten Kingdom (Ancient Mountain Pagoda), and Cyber Dockyard 42 (Neo-Harbor Sector D-02).
 - **200 HP Health Bar System**: Both fighters start with 200 HP. Short words land Jabs (2 dmg), medium words deliver Kicks (3 dmg), long words crush with Heavy strikes (4 dmg), and 11+ char words or high-combo strikes unleash Weapon Finishers (6 dmg).
 - **Combo Overdrive & Error Penalty**: Error-free typing streaks unlock Power Strike (+1), Weapon Finisher (+2), and Overdrive (+3) bonus damage. Typos trigger a -2 HP penalty.
 - **Competitive Elo MMR Ladder**: Tiers from Bronze to Fury Master with live global leaderboard tracking.

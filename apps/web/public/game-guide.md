@@ -20,7 +20,7 @@ KeyFury (`https://keyfury.in/`) is a free, web-based 3D competitive typing fight
 - **60s Round Timer**: Duels last 60 seconds. Win instantly via Knockout (KO) or hold the higher HP when time expires.
 - **Cross-Platform Device Compatibility**: Playable on desktop (Windows, macOS, Linux, ChromeOS) using physical keyboards and on mobile (Android, iOS) using virtual touch keyboards, alongside an installable Android APK.
 - **Four 3D Champions**: Iron Man (Armored Repulsor Striker), Captain America (Tactical Shield Brawler), Thor (Asgardian God of Thunder), and Hulk (Gamma Juggernaut).
-- **Four Dynamic 3D Arenas**: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, and Celestial Void.
+- **Seven Dynamic 3D Arenas**: Highland Sanctuary, Cyber Rooftop, Volcanic Caldera, Celestial Void, KGF Industrial Quarry, The Forgotten Kingdom, and Cyber Dockyard 42.
 - **5-Second Bot Fallback Matchmaking**: Seamless AI bot warrior integration ensures instant matches at any skill tier without queue delays.
 - **Elo/MMR Rank Tiers**: Rise from Bronze to Fury Master rank tier by out-typing opponent fighters in ranked duels.
 
