@@ -40,6 +40,10 @@ export function createQuarryStage(isSoftwareGl = false): ProceduralStageInstance
     }
   });
 
+  // Place haul trucks and animated props on their road splines immediately on frame 0
+  structures.update(0.016, 0.016, 0.24, 0);
+  vehicles.update(0.016, 0.016, 1.0, 0.24);
+
   return {
     group: root,
     update: (delta: number, elapsed: number) => {

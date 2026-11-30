@@ -234,11 +234,12 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
       };
 
       // Load Arena (Procedural or GLB cache)
+      let proceduralStage: ReturnType<typeof buildProceduralArena> = null;
       if (isProceduralArena(def.id)) {
-        const proc = buildProceduralArena(def.id, false);
-        if (proc) {
-          scene.add(proc.group);
-          arenaModelRef.current = proc.group;
+        proceduralStage = buildProceduralArena(def.id, false);
+        if (proceduralStage) {
+          scene.add(proceduralStage.group);
+          arenaModelRef.current = proceduralStage.group;
         }
       } else {
         const cached = gltfSceneCache.get(def.glb);
@@ -295,6 +296,7 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
 
         p1.update(delta, now * 0.001);
         p2.update(delta, now * 0.001);
+        proceduralStage?.update?.(delta, now * 0.001);
 
         const cam = cameraRef.current;
         cam.position.lerp(targetCamPos.current, 0.14);
@@ -338,6 +340,7 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
           sceneRef.current?.remove(p2FighterRef.current.group);
           p2FighterRef.current = null;
         }
+        proceduralStage?.dispose?.();
         if (sceneRef.current) {
           sceneRef.current.clear();
           sceneRef.current = null;

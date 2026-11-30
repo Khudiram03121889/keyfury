@@ -208,70 +208,102 @@ export interface CameraViewOption {
   angleDeg: string;
 }
 
-export function getCameraTransformForAngle(arenaId: ArenaId | string, angle: CameraAngle) {
+export interface CameraTransform {
+  pos: [number, number, number];
+  lookAt: [number, number, number];
+  fov: number;
+}
+
+type NonFrontCameraAngle = Exclude<CameraAngle, 'front'>;
+
+/**
+ * Per-arena camera overrides relative to (lookAtX, floorY, lookAtZ) for non-default angles.
+ * Keeps 'front' untouched while allowing per-map clearance around walls, cliffs, cranes, and pillars.
+ */
+const ARENA_CAMERA_OVERRIDES: Partial<Record<ArenaId, Partial<Record<NonFrontCameraAngle, Partial<CameraTransform>>>>> = {
+  // Placeholder for per-arena tweaks verified via visual audit
+};
+
+export function getCameraTransformForAngle(arenaId: ArenaId | string, angle: CameraAngle): CameraTransform {
   const resolved = resolveArenaId(arenaId);
   const def = ARENA_DEFINITIONS[resolved];
   const floorY = def?.fighterFloorY ?? 0.2;
   const lookAtX = def?.camLookAt?.[0] ?? 0;
   const lookAtZ = def?.camLookAt?.[2] ?? 0;
 
-  switch (angle) {
-    case 'front':
-      // a. Front-facing view, zoomed in on the central combat area (25° elevation)
-      return {
-        pos: [lookAtX, floorY + 1.45, 7.8] as [number, number, number],
-        lookAt: [lookAtX, floorY + 0.95, lookAtZ] as [number, number, number],
-        fov: 31.0,
-      };
+  if (angle === 'front') {
+    // a. Front-facing view, zoomed in on the central combat area (25° elevation) — INTACT DEFAULT
+    return {
+      pos: [lookAtX, floorY + 1.45, 7.8],
+      lookAt: [lookAtX, floorY + 0.95, lookAtZ],
+      fov: 31.0,
+    };
+  }
 
+  let base: CameraTransform;
+  switch (angle) {
     case 'back':
-      // b. Back-facing view, elevated reverse angle looking down at fighters (40° declination)
-      return {
-        pos: [lookAtX, floorY + 3.2, -7.2] as [number, number, number],
-        lookAt: [lookAtX, floorY + 0.95, lookAtZ] as [number, number, number],
+      // b. Back-facing view: elevated reverse angle with full head-to-toe fighter framing
+      base = {
+        pos: [lookAtX, floorY + 2.55, -10.8],
+        lookAt: [lookAtX, floorY + 1.05, lookAtZ],
         fov: 34.0,
       };
+      break;
 
     case 'left':
-      // c. Left-side view: 45° elevated flank looking down directly into the duel
-      return {
-        pos: [-5.0, floorY + 2.8, 5.0] as [number, number, number],
-        lookAt: [0.2, floorY + 0.95, 0] as [number, number, number],
-        fov: 36.0,
+      // c. Left-side view: 45° elevated flank pulled back so both fighters are framed cleanly
+      base = {
+        pos: [-6.8, floorY + 2.55, 6.8],
+        lookAt: [0.2, floorY + 1.05, 0],
+        fov: 35.0,
       };
+      break;
 
     case 'right':
-      // d. Right-side view: 45° elevated flank looking down directly into the duel
-      return {
-        pos: [5.0, floorY + 2.8, 5.0] as [number, number, number],
-        lookAt: [-0.2, floorY + 0.95, 0] as [number, number, number],
-        fov: 36.0,
+      // d. Right-side view: symmetric 45° elevated flank framing both fighters
+      base = {
+        pos: [6.8, floorY + 2.55, 6.8],
+        lookAt: [-0.2, floorY + 1.05, 0],
+        fov: 35.0,
       };
+      break;
 
     case 'spider_cam':
-      // e. High-level Spider Cam (50° cable cam swooping from above)
-      return {
-        pos: [-2.0, floorY + 6.5, 5.8] as [number, number, number],
-        lookAt: [0, floorY + 0.8, 0] as [number, number, number],
-        fov: 42.0,
+      // e. High-level Spider Cam (41° diagonal cable-cam swoop from upper-left)
+      base = {
+        pos: [-3.8, floorY + 6.0, 4.4],
+        lookAt: [0, floorY + 0.95, 0],
+        fov: 36.0,
       };
+      break;
 
     case 'focused_60':
-      // f. Focused 60° tactical camera (steep overhead view of entire arena perimeter + fighters)
-      return {
-        pos: [0, floorY + 8.0, 5.0] as [number, number, number],
-        lookAt: [0, floorY + 0.7, 0] as [number, number, number],
-        fov: 40.0,
+      // f. Focused 60° tactical camera (steep overhead view of arena center & fighters)
+      base = {
+        pos: [0, floorY + 8.8, 4.6],
+        lookAt: [0, floorY + 0.85, 0],
+        fov: 38.0,
       };
+      break;
 
     case 'wide_front':
       // g. Zoomed-out front view revealing entire arena environment, horizon, and surroundings
-      return {
-        pos: [lookAtX, floorY + 2.5, 16.2] as [number, number, number],
-        lookAt: [lookAtX, floorY + 1.1, lookAtZ] as [number, number, number],
-        fov: 34.0,
+      base = {
+        pos: [lookAtX, floorY + 2.6, 15.8],
+        lookAt: [lookAtX, floorY + 1.15, lookAtZ],
+        fov: 35.0,
       };
+      break;
   }
+
+  const override = ARENA_CAMERA_OVERRIDES[resolved]?.[angle];
+  if (!override) return base;
+  return {
+    pos: override.pos ?? base.pos,
+    lookAt: override.lookAt ?? base.lookAt,
+    fov: override.fov ?? base.fov,
+  };
 }
 
 export function resolveCameraPreset(input?: string): CameraAngle {
@@ -1547,20 +1579,20 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           break;
         }
         case 'spider_cam': {
-          targetCamPos.current.set(-1.8, floorY + 6.2, 5.2);
-          targetCamLookAt.current.set(0, floorY + 0.9, 0);
-          targetCamFov.current = 56.0;
+          targetCamPos.current.set(-3.8, floorY + 6.0, 4.4);
+          targetCamLookAt.current.set(0, floorY + 0.95, 0);
+          targetCamFov.current = 54.0;
           break;
         }
         case 'focused_60': {
-          targetCamPos.current.set(0, floorY + 8.0, 4.8);
-          targetCamLookAt.current.set(0, floorY + 0.8, 0);
+          targetCamPos.current.set(0, floorY + 8.8, 4.6);
+          targetCamLookAt.current.set(0, floorY + 0.85, 0);
           targetCamFov.current = 54.0;
           break;
         }
         case 'wide_front': {
-          targetCamPos.current.set(t.lookAt[0], floorY + 2.8, 14.5);
-          targetCamLookAt.current.set(t.lookAt[0], floorY + 1.1, t.lookAt[2]);
+          targetCamPos.current.set(t.lookAt[0], floorY + 2.6, 15.8);
+          targetCamLookAt.current.set(t.lookAt[0], floorY + 1.15, t.lookAt[2]);
           targetCamFov.current = 52.0;
           break;
         }
