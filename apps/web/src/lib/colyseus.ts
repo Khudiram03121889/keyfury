@@ -1,5 +1,5 @@
 import { Client as ColyseusClient, Room } from 'colyseus.js';
-import { DEFAULT_CHARACTER_ID } from '@keyfury/game-core';
+import { DEFAULT_CHARACTER_ID, getAllArenas } from '@keyfury/game-core';
 import { isNativeApp } from './isNativeApp';
 import { cfCreateRoom, cfQuickJoin, connectCfRoom } from './cfClient';
 import { supabase } from './supabase';
@@ -85,13 +85,16 @@ export async function createChallengeRoom(
 }
 
 export async function fetchLiveMapStats(): Promise<{ counts: Record<string, number>; totalOnline: number }> {
+  const emptyCounts = (): Record<string, number> =>
+    Object.fromEntries(getAllArenas().map((a) => [a.id, 0]));
+
   try {
     const httpBase = resolvedServerUrl.replace(/^ws(s)?:/, 'http$1:');
     const res = await fetch(`${httpBase}/api/map-stats`);
     if (res.ok) {
       const data = await res.json();
       return {
-        counts: data.counts || {},
+        counts: { ...emptyCounts(), ...(data.counts || {}) },
         totalOnline: data.totalOnline || 0
       };
     }
@@ -101,12 +104,7 @@ export async function fetchLiveMapStats(): Promise<{ counts: Record<string, numb
 
   try {
     const rooms = await colyseusClient.getAvailableRooms('duel_room');
-    const counts: Record<string, number> = {
-      highland_sanctuary: 0,
-      cyber_rooftop: 0,
-      volcanic_caldera: 0,
-      celestial_void: 0
-    };
+    const counts: Record<string, number> = emptyCounts();
     let totalOnline = 0;
     rooms.forEach((r) => {
       const arena = r.metadata?.arenaId;
@@ -119,7 +117,7 @@ export async function fetchLiveMapStats(): Promise<{ counts: Record<string, numb
     return { counts, totalOnline: Math.max(1, totalOnline) };
   } catch (_e) {
     return {
-      counts: { highland_sanctuary: 0, cyber_rooftop: 0, volcanic_caldera: 0, celestial_void: 0 },
+      counts: emptyCounts(),
       totalOnline: 1
     };
   }

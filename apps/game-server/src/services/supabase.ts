@@ -138,6 +138,7 @@ async function awardAchievementsForMatch(
           finalHealth: p.final_health,
           wordsCompleted: p.words_completed,
           newMmr: p.new_mmr ?? 1000,
+          isRanked: match.is_ranked,
           isBotMatch: match.is_bot_match,
           botDifficulty: match.bot_difficulty
         },
@@ -145,9 +146,12 @@ async function awardAchievementsForMatch(
       );
 
       if (updates.length > 0) {
-        await supabaseServer
+        const { error: achErr } = await supabaseServer
           .from('user_achievements')
           .upsert(updates, { onConflict: 'profile_id,achievement_id' });
+        if (achErr) {
+          console.warn(`[SupabaseServer] Failed upserting user_achievements for ${p.profile_id}:`, achErr.message);
+        }
       }
     } catch (err) {
       console.warn(`[SupabaseServer] Failed awarding achievements for ${p.profile_id}:`, err);
@@ -214,6 +218,52 @@ export async function persistMatchResult(payload: MatchPersistencePayload): Prom
   return success;
 }
 
+export interface AchievementSyncItem {
+  achievementId: string;
+  progress: number;
+  unlocked: boolean;
+  unlockedAt?: string;
+}
+
+export async function syncUserAchievements(
+  accessToken: string,
+  achievements: AchievementSyncItem[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabaseServer) return { ok: false, error: 'Supabase not configured on server' };
+  if (!accessToken) return { ok: false, error: 'Missing access token' };
+
+  const { data: userData, error: userErr } = await supabaseServer.auth.getUser(accessToken);
+  if (userErr || !userData?.user?.id) {
+    return { ok: false, error: 'Invalid or expired auth token' };
+  }
+  if ((userData.user as any).is_anonymous) {
+    return { ok: false, error: 'Anonymous guest achievements stay in browser only' };
+  }
+
+  const userId = userData.user.id;
+  const rows = (Array.isArray(achievements) ? achievements : [])
+    .filter((a) => a && typeof a.achievementId === 'string' && (a.progress > 0 || a.unlocked))
+    .map((a) => ({
+      profile_id: userId,
+      achievement_id: a.achievementId,
+      progress: Math.max(0, Math.floor(Number(a.progress) || 0)),
+      unlocked: Boolean(a.unlocked),
+      unlocked_at: a.unlocked ? (a.unlockedAt || new Date().toISOString()) : null
+    }));
+
+  if (rows.length === 0) return { ok: true };
+
+  const { error } = await supabaseServer
+    .from('user_achievements')
+    .upsert(rows, { onConflict: 'profile_id,achievement_id' });
+
+  if (error) {
+    console.error('[SupabaseServer] Failed syncing user_achievements:', error.message);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
 const failedMatchQueue: MatchPersistencePayload[] = [];
 let isFlushingQueue = false;
 
@@ -224,12 +274,15 @@ async function flushFailedMatchQueue() {
     const pending = [...failedMatchQueue];
     failedMatchQueue.length = 0;
     for (const payload of pending) {
+      const sanitizedMatch = {
+        ...payload.match,
+        winner_profile_id: isValidUuid(payload.match.winner_profile_id) ? payload.match.winner_profile_id : undefined
+      };
+      const sanitizedPlayers = payload.players.filter((p) => isValidUuid(p.profile_id));
+
       const { error } = await supabaseServer.rpc('save_match_result', {
-        p_match: {
-          ...payload.match,
-          winner_profile_id: isValidUuid(payload.match.winner_profile_id) ? payload.match.winner_profile_id : undefined
-        },
-        p_players: payload.players.filter((p) => isValidUuid(p.profile_id)),
+        p_match: sanitizedMatch,
+        p_players: sanitizedPlayers,
         p_events: payload.events || null
       });
 
@@ -240,6 +293,9 @@ async function flushFailedMatchQueue() {
         }
       } else {
         console.log('[SupabaseServer] Background flush succeeded for match:', payload.match.id);
+        if (sanitizedMatch.integrity_status !== 'flagged') {
+          await awardAchievementsForMatch(sanitizedPlayers, sanitizedMatch);
+        }
       }
     }
   } catch (err) {

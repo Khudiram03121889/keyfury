@@ -17,10 +17,12 @@ import {
   isValidArenaId,
   createAntiCheatSessionState,
   evaluateKeystrokeAntiCheat,
+  calculateElo,
+  isPlacementMatch,
   type AntiCheatSessionState,
   type DeckDifficulty
 } from '@keyfury/game-core';
-import { ClientMessageSchema, ServerEvent, EloResult } from '@keyfury/protocol';
+import { ClientMessageSchema, ServerEvent } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
 import { Env, persistMatchResult, verifyUserTokenAndFetchProfile } from './supabase.js';
 
@@ -76,37 +78,6 @@ function generateRoomCode(): string {
   return code;
 }
 
-function calculateElo(
-  ratingA: number,
-  ratingB: number,
-  scoreA: number,
-  isPlacement: boolean = false
-): EloResult & { deltaA: number; deltaB: number; newRatingA: number; newRatingB: number } {
-  const kFactor = isPlacement ? 64 : 32;
-  const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
-  const expectedB = 1 / (1 + Math.pow(10, (ratingA - ratingB) / 400));
-
-  const scoreB = 1 - scoreA;
-  const deltaA = Math.round(kFactor * (scoreA - expectedA));
-  const deltaB = Math.round(kFactor * (scoreB - expectedB));
-
-  const newRatingA = Math.max(0, ratingA + deltaA);
-  const newRatingB = Math.max(0, ratingB + deltaB);
-  const isAWinner = scoreA >= 0.5;
-
-  return {
-    deltaA,
-    deltaB,
-    newRatingA,
-    newRatingB,
-    winnerRating: isAWinner ? newRatingA : newRatingB,
-    loserRating: isAWinner ? newRatingB : newRatingA,
-    winnerDelta: isAWinner ? deltaA : deltaB,
-    loserDelta: isAWinner ? deltaB : deltaA,
-    kFactor
-  };
-}
-
 export class DuelRoomDO extends DurableObject<Env> {
   private sockets = new Map<string, WebSocket>();
   private combatStates = new Map<string, PlayerCombatState>();
@@ -117,6 +88,7 @@ export class DuelRoomDO extends DurableObject<Env> {
   private eventLog: CombatEventLog[] = [];
   private rematchVotes = new Map<string, boolean>();
   private introReadyPlayers = new Set<string>();
+  private joinedAtBySession = new Map<string, string>();
 
   private roomId = '';
   private initialized = false;
@@ -130,6 +102,7 @@ export class DuelRoomDO extends DurableObject<Env> {
   private matchTimer?: ReturnType<typeof setInterval>;
   private botTimer?: ReturnType<typeof setTimeout>;
   private rematchTimer?: ReturnType<typeof setTimeout>;
+  private introFallbackTimer?: ReturnType<typeof setTimeout>;
 
   private state: RoomStateSnapshot = {
     matchId: crypto.randomUUID(),
@@ -151,10 +124,25 @@ export class DuelRoomDO extends DurableObject<Env> {
     botDifficulty: 'adaptive'
   };
 
-  private getBotDeckTier(): DeckDifficulty {
-    if (this.botDifficulty === 'pro') return 'expert';
-    if (this.botDifficulty === 'fighter') return 'advanced';
+  private getDeckDifficulty(): DeckDifficulty {
+    if (this.hasBotOpponent) {
+      if (this.botDifficulty === 'pro') return 'expert';
+      if (this.botDifficulty === 'fighter') return 'advanced';
+    }
+
+    let maxMmr = 1000;
+    for (const p of Object.values(this.state.players)) {
+      if (p.mmr > maxMmr) maxMmr = p.mmr;
+    }
+
+    if (maxMmr >= 2000) return 'expert';
+    if (maxMmr >= 1200) return 'advanced';
     return 'normal';
+  }
+
+  private generateRoomDeck(): void {
+    this.fullDeck = generateSeededDeck(this.state.deckSeed, 150, this.getDeckDifficulty());
+    this.state.words = this.fullDeck.slice(0, MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
   }
 
   private revealWordsUpTo(targetCount: number): boolean {
@@ -191,8 +179,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       ? arenaIdParam
       : (isChallenge || withBot ? DEFAULT_ARENA_ID : getRandomArenaId());
     this.state.deckSeed = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-    this.fullDeck = generateSeededDeck(this.state.deckSeed, 150, withBot ? this.getBotDeckTier() : 'normal');
-    this.state.words = this.fullDeck.slice(0, MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
+    this.generateRoomDeck();
   }
 
   private broadcastState(): void {
@@ -302,9 +289,14 @@ export class DuelRoomDO extends DurableObject<Env> {
       clearTimeout(this.rematchTimer);
       this.rematchTimer = undefined;
     }
+    if (this.introFallbackTimer) {
+      clearTimeout(this.introFallbackTimer);
+      this.introFallbackTimer = undefined;
+    }
   }
 
   private startIntroSync(): void {
+    this.generateRoomDeck();
     this.state.status = 'countdown';
     this.state.countdownSeconds = 3;
     this.state.inputEnabled = false;
@@ -324,16 +316,21 @@ export class DuelRoomDO extends DurableObject<Env> {
       waitingForOpponent: true
     });
 
-    // Safety timeout (60s) only if a client fails to send skip_intro after loading assets
-    setTimeout(() => {
+    if (this.introFallbackTimer) clearTimeout(this.introFallbackTimer);
+    // Safety timeout (35s) only if a client fails to send skip_intro after loading assets
+    this.introFallbackTimer = setTimeout(() => {
       if (this.state.status === 'countdown' && !this.countdownTimer && !this.matchEnded) {
         this.beginCountdown();
       }
-    }, 60000);
+    }, 35000);
   }
 
   private beginCountdown(): void {
     if (this.countdownTimer || this.state.status === 'in_progress' || this.matchEnded) return;
+    if (this.introFallbackTimer) {
+      clearTimeout(this.introFallbackTimer);
+      this.introFallbackTimer = undefined;
+    }
 
     this.state.countdownSeconds = 3;
     this.broadcastState();
@@ -605,11 +602,22 @@ export class DuelRoomDO extends DurableObject<Env> {
   }
 
   private resolveTimeOut(): void {
-    const players = Object.values(this.state.players);
+    if (this.matchEnded) return;
+
+    const players = Object.values(this.state.players).map((p) => {
+      const cs = this.combatStates.get(p.sessionId);
+      return {
+        sessionId: p.sessionId,
+        health: cs ? cs.health : p.health,
+        acceptedWpm: p.acceptedWpm
+      };
+    });
+
     if (players.length < 2) {
       this.endMatch(players[0]?.sessionId, 'time');
       return;
     }
+
     const [p1, p2] = players;
     let winnerId: string | undefined;
     if (p1.health > p2.health) winnerId = p1.sessionId;
@@ -649,7 +657,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       if (winnerSessionId === p1.sessionId) score1 = 1.0;
       else if (winnerSessionId === p2.sessionId) score1 = 0.0;
 
-      const isPlacement = p1.matchesPlayed < 10 || p2.matchesPlayed < 10;
+      const isPlacement = isPlacementMatch(p1.matchesPlayed) || isPlacementMatch(p2.matchesPlayed);
       const elo = calculateElo(p1.mmr, p2.mmr, score1, isPlacement);
       mmrDeltas[p1.sessionId] = { delta: elo.deltaA, newMmr: elo.newRatingA };
       mmrDeltas[p2.sessionId] = { delta: elo.deltaB, newMmr: elo.newRatingB };
@@ -658,6 +666,14 @@ export class DuelRoomDO extends DurableObject<Env> {
     } else {
       for (const p of playersList) {
         mmrDeltas[p.sessionId] = { delta: 0, newMmr: p.mmr };
+      }
+    }
+
+    if (this.integrityStatus !== 'flagged') {
+      for (const p of playersList) {
+        if (p.sessionId !== 'bot-ai-opponent' && !p.profileId.startsWith('bot-')) {
+          p.matchesPlayed += 1;
+        }
       }
     }
 
@@ -671,7 +687,7 @@ export class DuelRoomDO extends DurableObject<Env> {
         return {
           profile_id: p.profileId,
           side: p.side,
-          joined_at: new Date().toISOString(),
+          joined_at: this.joinedAtBySession.get(p.sessionId) || new Date(this.matchStartedAt || Date.now()).toISOString(),
           final_health: p.health,
           accepted_wpm: p.acceptedWpm,
           accuracy: p.accuracy,
@@ -698,7 +714,7 @@ export class DuelRoomDO extends DurableObject<Env> {
           end_reason: reason,
           integrity_status: this.integrityStatus,
           is_ranked: isRankedMatch,
-          is_bot_match: this.hasBotOpponent,
+          is_bot_match: this.hasBotOpponent || Boolean(this.state.players['bot-ai-opponent']),
           bot_difficulty: this.botDifficulty
         },
         players: playersPayload,
@@ -736,12 +752,7 @@ export class DuelRoomDO extends DurableObject<Env> {
     this.state.remainingSeconds = this.state.matchDuration;
     this.state.isPaused = false;
     this.state.deckSeed = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-    this.fullDeck = generateSeededDeck(
-      this.state.deckSeed,
-      150,
-      this.hasBotOpponent ? this.getBotDeckTier() : 'normal'
-    );
-    this.state.words = this.fullDeck.slice(0, MATCH_RULES.WORD_LOOKAHEAD_BUFFER);
+    this.generateRoomDeck();
 
     for (const [sId, p] of Object.entries(this.state.players)) {
       p.health = MATCH_RULES.STARTING_HEALTH;
@@ -844,6 +855,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       isGuest
     };
     this.combatStates.set(sessionId, createInitialPlayerCombatState(sessionId));
+    this.joinedAtBySession.set(sessionId, new Date().toISOString());
 
     if (this.hasBotOpponent) {
       this.spawnBotOpponent();
@@ -981,6 +993,10 @@ export class DuelRoomDO extends DurableObject<Env> {
         } else if (msg.type === 'rematch_vote') {
           if (!this.matchEnded) return;
           if (!msg.accepted) {
+            if (this.rematchTimer) {
+              clearTimeout(this.rematchTimer);
+              this.rematchTimer = undefined;
+            }
             this.rematchVotes.clear();
             this.broadcastEvent({
               type: 'rematch_dismissed',
@@ -990,22 +1006,37 @@ export class DuelRoomDO extends DurableObject<Env> {
             return;
           }
           this.rematchVotes.set(sessionId, true);
-          if (this.hasBotOpponent) {
+          if (this.hasBotOpponent || this.state.players['bot-ai-opponent']) {
             this.rematchVotes.set('bot-ai-opponent', true);
           }
           const votesObj = Object.fromEntries(this.rematchVotes.entries());
           this.broadcastEvent({ type: 'rematch_update', votes: votesObj });
 
-          const allAccepted = Object.keys(this.state.players).every((id) => this.rematchVotes.get(id));
+          const playerIds = Object.keys(this.state.players);
+          const allAccepted = playerIds.length >= 2 && playerIds.every((id) => Boolean(this.rematchVotes.get(id)));
           if (allAccepted) {
+            if (this.rematchTimer) {
+              clearTimeout(this.rematchTimer);
+              this.rematchTimer = undefined;
+            }
             this.resetForRematch();
           } else {
             this.broadcastEvent({
               type: 'rematch_request',
               requesterSessionId: sessionId,
               requesterDisplayName: this.state.players[sessionId]?.displayName || 'Opponent',
-              timeoutSeconds: 15
+              timeoutSeconds: 20
             });
+            if (this.rematchTimer) clearTimeout(this.rematchTimer);
+            this.rematchTimer = setTimeout(() => {
+              if (this.rematchVotes.size < 2 && this.matchEnded) {
+                this.rematchVotes.clear();
+                this.broadcastEvent({
+                  type: 'rematch_dismissed',
+                  reason: 'timeout'
+                });
+              }
+            }, 20000);
           }
         } else if (msg.type === 'leave_match') {
           server.close(1000, 'leave_match');
@@ -1034,6 +1065,7 @@ export class DuelRoomDO extends DurableObject<Env> {
         delete this.state.players[sessionId];
         this.combatStates.delete(sessionId);
         this.introReadyPlayers.delete(sessionId);
+        this.joinedAtBySession.delete(sessionId);
         this.state.status = 'waiting';
         this.state.inputEnabled = false;
         for (const pl of Object.values(this.state.players)) {

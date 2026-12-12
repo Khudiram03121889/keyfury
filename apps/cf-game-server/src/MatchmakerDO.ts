@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { getAllArenas, isValidArenaId } from '@keyfury/game-core';
 import type { Env } from './supabase.js';
 
 export interface RoomMeta {
@@ -12,12 +13,7 @@ export interface RoomMeta {
   updatedAt: number;
 }
 
-const DEFAULT_ARENAS = [
-  'highland_sanctuary',
-  'cyber_rooftop',
-  'volcanic_caldera',
-  'celestial_void'
-];
+const ALL_ARENAS = getAllArenas().map((a) => a.id);
 
 function randomRoomId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -62,7 +58,7 @@ export class MatchmakerDO extends DurableObject<Env> {
       const roomId = randomRoomId();
       this.rooms.set(roomId, {
         roomId,
-        arenaId: body.arenaId || 'highland_sanctuary',
+        arenaId: isValidArenaId(body.arenaId) ? body.arenaId : 'highland_sanctuary',
         clients: 0,
         maxClients: 2,
         isChallenge: false,
@@ -89,7 +85,7 @@ export class MatchmakerDO extends DurableObject<Env> {
 
     if (request.method === 'GET' && url.pathname === '/stats') {
       const counts: Record<string, number> = {};
-      for (const arena of DEFAULT_ARENAS) counts[arena] = 0;
+      for (const arena of ALL_ARENAS) counts[arena] = 0;
 
       let totalOnline = 0;
       let activeDuels = 0;

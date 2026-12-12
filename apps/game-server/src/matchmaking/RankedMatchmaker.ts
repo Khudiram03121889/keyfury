@@ -1,4 +1,5 @@
 import { matchMaker, Client } from 'colyseus';
+import { getAllArenas } from '@keyfury/game-core';
 
 export interface RankedQueueEntry {
   client: Client;
@@ -75,6 +76,9 @@ export class RankedMatchmaker {
 
   public getMapCounts(): Record<string, number> {
     const counts: Record<string, number> = {};
+    getAllArenas().forEach((arena) => {
+      counts[arena.id] = 0;
+    });
     this.queue.forEach((entry) => {
       if (entry.status === 'queued') {
         counts[entry.arenaId] = (counts[entry.arenaId] || 0) + 1;

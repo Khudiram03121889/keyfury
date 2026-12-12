@@ -65,7 +65,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
     if (player.isGuest) return false;
     const matchesName = player.displayName.toLowerCase().includes(searchQuery.toLowerCase());
     const derivedTier = getRankTier(player.mmr ?? 1000);
-    const matchesTier = selectedTier === 'All' || player.rankTier === selectedTier || derivedTier === selectedTier;
+    const matchesTier = selectedTier === 'All' || derivedTier === selectedTier;
     return matchesName && matchesTier;
   });
 

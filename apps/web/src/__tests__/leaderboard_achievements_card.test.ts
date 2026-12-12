@@ -271,7 +271,7 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
         wpm: 105,
         accuracy: 99,
         maxCombo: 22,
-        finalHealth: 95,
+        finalHealth: 190,
         wordsCompleted: 50
       });
 

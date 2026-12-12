@@ -92,6 +92,8 @@ export const MatchPage: React.FC<MatchPageProps> = ({
   const [isDownloadingCard, setIsDownloadingCard] = useState<boolean>(false);
   const isMatchEndedRef = useRef<boolean>(false);
   const matchEndPayloadRef = useRef<any>(null);
+  const hasSavedStatsRef = useRef<boolean>(false);
+  const matchSaveIdRef = useRef<string>(`m_${(room as any)?.id || (room as any)?.roomId || 'local'}_${Date.now()}`);
 
   const [showLeaveConfirmModal, setShowLeaveConfirmModal] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(() => room?.state?.isPaused || false);
@@ -282,7 +284,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
       }
     }
 
-    room.onStateChange((state: any) => {
+    const stateSub = room.onStateChange((state: any) => {
       setMatchState(state);
       if (typeof state.isPaused === 'boolean') {
         setIsPaused(state.isPaused);
@@ -382,7 +384,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
       }
     });
 
-    room.onMessage('server_event', (event: any) => {
+    const msgSub = room.onMessage('server_event', (event: any) => {
       const state = matchStateRef.current;
       const senderPlayer = state?.players?.get(event.playerId);
       const myPlayer = state?.players?.get(room.sessionId);
@@ -515,6 +517,13 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
         }
       }
     });
+
+    return () => {
+      try {
+        (stateSub as any)?.remove?.();
+        (msgSub as any)?.remove?.();
+      } catch (_e) {}
+    };
   }, [room, onMatchComplete]);
 
   // Initialize Phaser Scene ONCE when container is mounted in DOM (only in 2D mode)
@@ -710,10 +719,12 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
     const playersObj = base?.players || matchEnd?.summary?.players;
     return {
       ...(base ? (typeof base.toJSON === 'function' ? base.toJSON() : base) : {}),
-      winnerSessionId: matchEnd?.winnerSessionId || base?.winnerSessionId,
+      winnerSessionId: matchEnd?.winnerSessionId ?? base?.winnerSessionId ?? null,
       reason: matchEnd?.reason || base?.endReason,
       mmrDeltas: matchEnd?.mmrDeltas,
-      players: playersObj
+      players: playersObj,
+      matchSaveId: matchSaveIdRef.current,
+      statsAlreadySaved: hasSavedStatsRef.current
     };
   };
 
@@ -721,28 +732,37 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
     if (isDownloadingCard) return;
     setIsDownloadingCard(true);
     try {
-      const isWinner = (matchEndPayloadRef.current?.winnerSessionId || completedState?.winnerSessionId) === room.sessionId;
+      const winnerId = matchEndPayloadRef.current?.winnerSessionId ?? completedState?.winnerSessionId ?? null;
+      const endReason = matchEndPayloadRef.current?.reason || completedState?.endReason;
+      const isDraw = !winnerId || endReason === 'draw';
+      const isWinner = !isDraw && winnerId === room.sessionId;
       let opp: any = null;
       completedState?.players?.forEach((p: any, sId: string) => {
         if (sId !== room.sessionId) opp = p;
       });
 
       const myDelta = matchEndPayloadRef.current?.mmrDeltas?.[room.sessionId];
-      const deltaVal = myDelta?.delta ?? (isWinner ? 24 : -16);
+      const deltaVal = myDelta?.delta ?? 0;
       const playerMmr = myDelta?.newMmr ?? (typeof myPlayer?.mmr === 'number' ? myPlayer.mmr : ((guest as any)?.mmr ?? 1000) + deltaVal);
       const playerTier = getRankTier(playerMmr);
 
       // Save match stats immediately if downloading right from the arena overlay
       const targetId = guest?.id || localStorage.getItem('keyfury_guest_id');
-      if (targetId) {
+      if (targetId && !hasSavedStatsRef.current) {
+        hasSavedStatsRef.current = true;
         saveMatchStats(targetId, {
-          result: isWinner ? 'WIN' : 'LOSS',
+          matchId: matchSaveIdRef.current,
+          result: isDraw ? 'DRAW' : (isWinner ? 'WIN' : 'LOSS'),
           wpm: myPlayer?.acceptedWpm ?? 0,
           accuracy: myPlayer?.accuracy ?? 100,
           maxCombo: myPlayer?.highestCombo ?? 0,
           finalHealth: myPlayer?.health ?? 0,
           wordsCompleted: myPlayer?.wordsCompleted ?? 0,
           opponentName: opp?.displayName || 'OPPONENT',
+          mode: isBotMode ? 'Practice vs AI' : 'Ranked 1v1',
+          isBotMatch: isBotMode,
+          isRanked: !isBotMode && !(room as any)?.metadata?.isChallenge,
+          botDifficulty: currentBotDifficulty,
           mmrDelta: deltaVal,
           finalMmr: playerMmr
         }).catch(() => {});
@@ -1603,28 +1623,47 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
               borderRadius: isPortrait ? '18px' : '24px', boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
               textAlign: 'center', position: 'relative'
             }}>
-              {/* Top Winner Badge */}
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                padding: '4px 16px', borderRadius: '999px',
-                background: completedState?.winnerSessionId === room.sessionId ? 'rgba(74, 222, 128, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                border: completedState?.winnerSessionId === room.sessionId ? '1px solid rgba(74, 222, 128, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)',
-                color: completedState?.winnerSessionId === room.sessionId ? '#4ade80' : '#f87171',
-                fontSize: isPortrait ? '0.74rem' : '0.8rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '1.5px',
-                marginBottom: isPortrait ? '8px' : '12px'
-              }}>
-                <Trophy size={16} />
-                {completedState?.winnerSessionId === room.sessionId ? 'VICTORY BY KNOCKOUT!' : 'DEFEATED IN MATCH'}
-              </div>
+              {/* Top Winner / Draw Badge */}
+              {(() => {
+                const winnerId = matchEndPayloadRef.current?.winnerSessionId ?? completedState?.winnerSessionId ?? null;
+                const endReason = matchEndPayloadRef.current?.reason || completedState?.endReason;
+                const isDraw = !winnerId || endReason === 'draw';
+                const isWinner = !isDraw && winnerId === room.sessionId;
+                const badgeLabel = isDraw
+                  ? 'MATCH DRAW'
+                  : isWinner
+                  ? (endReason === 'forfeit' ? 'VICTORY BY FORFEIT!' : endReason === 'timeout' ? 'VICTORY BY TIME!' : 'VICTORY BY KNOCKOUT!')
+                  : (endReason === 'forfeit' ? 'FORFEITED MATCH' : endReason === 'timeout' ? 'DEFEATED ON TIME' : 'DEFEATED IN MATCH');
+                const accentColor = isDraw ? '#38bdf8' : (isWinner ? '#4ade80' : '#f87171');
+                const accentBg = isDraw ? 'rgba(56, 189, 248, 0.15)' : (isWinner ? 'rgba(74, 222, 128, 0.15)' : 'rgba(239, 68, 68, 0.15)');
+                const accentBorder = isDraw ? 'rgba(56, 189, 248, 0.4)' : (isWinner ? 'rgba(74, 222, 128, 0.4)' : 'rgba(239, 68, 68, 0.4)');
 
-              <h2 style={{
-                fontSize: isPortrait ? '1.6rem' : 'clamp(1.8rem, 5vw, 2.8rem)', fontWeight: 900,
-                marginBottom: isPortrait ? '12px' : '20px',
-                color: completedState?.winnerSessionId === room.sessionId ? '#4ade80' : '#f87171',
-                textTransform: 'uppercase', letterSpacing: '2px', textShadow: '0 4px 16px rgba(0,0,0,0.8)'
-              }}>
-                {completedState?.winnerSessionId === room.sessionId ? 'MATCH WINNER' : 'MATCH COMPLETE'}
-              </h2>
+                return (
+                  <>
+                    <div style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '4px 16px', borderRadius: '999px',
+                      background: accentBg,
+                      border: `1px solid ${accentBorder}`,
+                      color: accentColor,
+                      fontSize: isPortrait ? '0.74rem' : '0.8rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '1.5px',
+                      marginBottom: isPortrait ? '8px' : '12px'
+                    }}>
+                      <Trophy size={16} />
+                      {badgeLabel}
+                    </div>
+
+                    <h2 style={{
+                      fontSize: isPortrait ? '1.6rem' : 'clamp(1.8rem, 5vw, 2.8rem)', fontWeight: 900,
+                      marginBottom: isPortrait ? '12px' : '20px',
+                      color: accentColor,
+                      textTransform: 'uppercase', letterSpacing: '2px', textShadow: '0 4px 16px rgba(0,0,0,0.8)'
+                    }}>
+                      {isDraw ? 'DRAW' : isWinner ? 'MATCH WINNER' : 'MATCH COMPLETE'}
+                    </h2>
+                  </>
+                );
+              })()}
 
               {/* Side by side stats grid */}
               <div style={{
@@ -1664,9 +1703,8 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
                       <strong style={{ color: '#fbbf24' }}>{myPlayer?.highestCombo ?? 0}x</strong>
                     </div>
                     {(() => {
-                      const isWinner = (matchEndPayloadRef.current?.winnerSessionId || completedState?.winnerSessionId) === room.sessionId;
                       const myDelta = matchEndPayloadRef.current?.mmrDeltas?.[room.sessionId];
-                      const deltaVal = myDelta?.delta ?? (isWinner ? 24 : -16);
+                      const deltaVal = myDelta?.delta ?? 0;
                       const playerMmr = myDelta?.newMmr ?? (typeof myPlayer?.mmr === 'number' ? myPlayer.mmr : ((guest as any)?.mmr ?? 1000) + deltaVal);
                       const playerTier = getRankTier(playerMmr);
 
@@ -1710,9 +1748,8 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
                           oppSId = sId;
                         }
                       });
-                      const isOppWinner = (matchEndPayloadRef.current?.winnerSessionId || completedState?.winnerSessionId) === oppSId;
                       const oppDelta = oppSId ? matchEndPayloadRef.current?.mmrDeltas?.[oppSId] : null;
-                      const oppDeltaVal = oppDelta?.delta ?? (isOppWinner ? 24 : -16);
+                      const oppDeltaVal = oppDelta?.delta ?? 0;
                       const oppMmr = oppDelta?.newMmr ?? (typeof opp?.mmr === 'number' ? opp.mmr : 1000);
                       const oppTier = getRankTier(oppMmr);
 

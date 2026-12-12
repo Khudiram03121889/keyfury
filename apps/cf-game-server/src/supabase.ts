@@ -1,5 +1,9 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { computeMatchAchievementUpdates } from '@keyfury/game-core';
+import {
+  computeMatchAchievementUpdates,
+  getRankTierAndDivision,
+  getPlacementRemaining
+} from '@keyfury/game-core';
 
 export interface Env {
   DUEL_ROOM: DurableObjectNamespace;
@@ -204,6 +208,7 @@ export async function persistMatchResult(
               finalHealth: p.final_health,
               wordsCompleted: p.words_completed,
               newMmr: p.new_mmr ?? 1000,
+              isRanked: sanitizedMatch.is_ranked,
               isBotMatch: sanitizedMatch.is_bot_match,
               botDifficulty: sanitizedMatch.bot_difficulty
             },
@@ -211,9 +216,12 @@ export async function persistMatchResult(
           );
 
           if (updates.length > 0) {
-            await supabase
+            const { error: achErr } = await supabase
               .from('user_achievements')
               .upsert(updates, { onConflict: 'profile_id,achievement_id' });
+            if (achErr) {
+              console.warn(`[CF Supabase] Failed upserting user_achievements for ${p.profile_id}:`, achErr.message);
+            }
           }
         } catch (err) {
           console.warn(`[CF Supabase] Failed awarding achievements for ${p.profile_id}:`, err);
@@ -244,26 +252,6 @@ export interface AchievementSyncItem {
   progress: number;
   unlocked: boolean;
   unlockedAt?: string;
-}
-
-function getRankTierFromMmr(mmr: number): { tier: string; division: string } {
-  if (mmr < 400) return { tier: 'Bronze', division: 'III' };
-  if (mmr < 800) return { tier: 'Bronze', division: 'II' };
-  if (mmr < 1200) return { tier: 'Bronze', division: 'I' };
-  if (mmr < 1334) return { tier: 'Silver', division: 'III' };
-  if (mmr < 1467) return { tier: 'Silver', division: 'II' };
-  if (mmr < 1600) return { tier: 'Silver', division: 'I' };
-  if (mmr < 1734) return { tier: 'Gold', division: 'III' };
-  if (mmr < 1867) return { tier: 'Gold', division: 'II' };
-  if (mmr < 2000) return { tier: 'Gold', division: 'I' };
-  if (mmr < 2134) return { tier: 'Platinum', division: 'III' };
-  if (mmr < 2267) return { tier: 'Platinum', division: 'II' };
-  if (mmr < 2400) return { tier: 'Platinum', division: 'I' };
-  if (mmr < 2534) return { tier: 'Diamond', division: 'III' };
-  if (mmr < 2667) return { tier: 'Diamond', division: 'II' };
-  if (mmr < 2800) return { tier: 'Diamond', division: 'I' };
-  if (mmr < 3200) return { tier: 'Master', division: 'I' };
-  return { tier: 'Grandmaster', division: 'I' };
 }
 
 export async function syncUserAchievements(
@@ -394,7 +382,7 @@ export async function syncGuestHistoryToUser(
       });
     }
 
-    const rank = getRankTierFromMmr(mmr);
+    const rank = getRankTierAndDivision(mmr);
     const { error: updateErr } = await supabase
       .from('profiles')
       .update({
@@ -402,7 +390,7 @@ export async function syncGuestHistoryToUser(
         wins,
         losses,
         matches_played: matchesPlayed,
-        placement_remaining: Math.max(0, 5 - matchesPlayed),
+        placement_remaining: getPlacementRemaining(matchesPlayed),
         rank_tier: rank.tier,
         rank_division: rank.division,
         avg_wpm: avgWpm,
@@ -422,6 +410,19 @@ export async function syncGuestHistoryToUser(
       await syncUserAchievements(env, accessToken, achievements);
     }
     return { ok: true, syncedCount };
+  }
+
+  const { error: guestFlagErr } = await supabase
+    .from('profiles')
+    .update({
+      is_guest: false,
+      last_seen_at: new Date().toISOString()
+    })
+    .eq('id', userId);
+
+  if (guestFlagErr) {
+    console.error('[CF Supabase] Failed clearing is_guest flag on profile:', guestFlagErr.message);
+    return { ok: false, syncedCount: 0, error: guestFlagErr.message };
   }
 
   if (achievements.length > 0) {

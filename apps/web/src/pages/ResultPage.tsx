@@ -23,7 +23,16 @@ export const ResultPage: React.FC<ResultPageProps> = ({
   onOpenProfile,
   onRematchStart
 }) => {
-  const isWinner = matchResult?.winnerSessionId === room.sessionId;
+  const winnerId = matchResult?.winnerSessionId ?? null;
+  const endReason = matchResult?.reason || matchResult?.endReason;
+  const isDraw = !winnerId || endReason === 'draw';
+  const isWinner = !isDraw && winnerId === room.sessionId;
+  const isBotMatch = Boolean(
+    (room as any)?.metadata?.withBot ||
+    matchResult?.withBot ||
+    (matchResult?.players && Object.values(matchResult.players).some((p: any) => p?.profileId?.startsWith?.('bot')))
+  );
+  const isChallengeMatch = Boolean((room as any)?.metadata?.isChallenge || matchResult?.isChallenge);
 
   const [rematchStatus, setRematchStatus] = useState<'idle' | 'pending' | 'received' | 'accepted' | 'dismissed'>('idle');
   const [rematchRequesterName, setRematchRequesterName] = useState<string>('');
@@ -31,14 +40,15 @@ export const ResultPage: React.FC<ResultPageProps> = ({
 
   useEffect(() => {
     if (!room) return;
+    let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 
-    room.onStateChange((state: any) => {
+    const stateSub = room.onStateChange((state: any) => {
       if (state.status === 'countdown' || state.status === 'in_progress') {
         onRematchStart?.();
       }
     });
 
-    room.onMessage('server_event', (event: any) => {
+    const msgSub = room.onMessage('server_event', (event: any) => {
       if (event.type === 'rematch_request') {
         if (event.requesterSessionId !== room.sessionId) {
           setRematchStatus('received');
@@ -47,13 +57,22 @@ export const ResultPage: React.FC<ResultPageProps> = ({
       } else if (event.type === 'rematch_dismissed') {
         setRematchStatus('dismissed');
         setDismissReason(event.reason || 'declined');
-        setTimeout(() => {
+        if (dismissTimer) clearTimeout(dismissTimer);
+        dismissTimer = setTimeout(() => {
           setRematchStatus('idle');
         }, 3500);
       } else if (event.type === 'match_start') {
         onRematchStart?.();
       }
     });
+
+    return () => {
+      if (dismissTimer) clearTimeout(dismissTimer);
+      try {
+        (stateSub as any)?.remove?.();
+        (msgSub as any)?.remove?.();
+      } catch (_e) {}
+    };
   }, [room, onRematchStart]);
 
   let myRawStats: any = null;
@@ -80,10 +99,10 @@ export const ResultPage: React.FC<ResultPageProps> = ({
     calculatedMmrDelta = matchResult.mmrDeltas[room.sessionId].delta;
     calculatedNewMmr = matchResult.mmrDeltas[room.sessionId].newMmr;
   } else if (myRawStats?.mmrDelta !== undefined || myRawStats?.mmr_delta !== undefined) {
-    calculatedMmrDelta = myRawStats?.mmrDelta ?? myRawStats?.mmr_delta ?? (isWinner ? 24 : -16);
+    calculatedMmrDelta = myRawStats?.mmrDelta ?? myRawStats?.mmr_delta ?? 0;
     calculatedNewMmr = myRawStats?.newMmr ?? myRawStats?.new_mmr ?? (typeof myRawStats?.mmr === 'number' ? myRawStats.mmr : Math.max(0, (userProfile?.mmr ?? 1000) + calculatedMmrDelta));
   } else {
-    calculatedMmrDelta = isWinner ? 24 : -16;
+    calculatedMmrDelta = 0;
     if (typeof myRawStats?.mmr === 'number') {
       calculatedNewMmr = myRawStats.mmr;
     } else {
@@ -98,7 +117,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({
     wpm: myRawStats?.acceptedWpm ?? myRawStats?.accepted_wpm ?? 0,
     accuracy: myRawStats?.accuracy ?? 0,
     maxCombo: myRawStats?.highestCombo ?? myRawStats?.highest_combo ?? 0,
-    finalHealth: myRawStats?.health ?? myRawStats?.final_health ?? (isWinner ? 100 : 0),
+    finalHealth: myRawStats?.health ?? myRawStats?.final_health ?? 0,
     wordsCompleted: myRawStats?.wordsCompleted ?? myRawStats?.words_completed ?? 0,
     mmrDelta: calculatedMmrDelta,
     newMmr: calculatedNewMmr
@@ -110,7 +129,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({
     wpm: oppRawStats?.acceptedWpm ?? oppRawStats?.accepted_wpm ?? 0,
     accuracy: oppRawStats?.accuracy ?? 0,
     maxCombo: oppRawStats?.highestCombo ?? oppRawStats?.highest_combo ?? 0,
-    finalHealth: oppRawStats?.health ?? oppRawStats?.final_health ?? (isWinner ? 0 : 100),
+    finalHealth: oppRawStats?.health ?? oppRawStats?.final_health ?? 0,
     wordsCompleted: oppRawStats?.wordsCompleted ?? oppRawStats?.words_completed ?? 0
   };
 
@@ -141,6 +160,12 @@ export const ResultPage: React.FC<ResultPageProps> = ({
   return (
     <PostMatchScreen
       isWinner={isWinner}
+      isDraw={isDraw}
+      endReason={endReason}
+      isBotMatch={isBotMatch}
+      isRanked={!isBotMatch && !isChallengeMatch}
+      matchSaveId={matchResult?.matchSaveId}
+      skipSave={Boolean(matchResult?.statsAlreadySaved)}
       playerStats={playerStats}
       opponentStats={opponentStats}
       userProfile={userProfile || (guest as any)}

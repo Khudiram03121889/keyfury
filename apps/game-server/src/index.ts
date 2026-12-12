@@ -9,6 +9,8 @@ import { CombatRoom } from './rooms/CombatRoom.js';
 import { BattleRoom } from './rooms/BattleRoom.js';
 import { DuelRoom } from './rooms/DuelRoom.js';
 import { MatchmakingRoom } from './rooms/MatchmakingRoom.js';
+import { getAllArenas } from '@keyfury/game-core';
+import { syncUserAchievements } from './services/supabase.js';
 
 // Explicitly load root environment file
 const rootEnvPath = path.resolve(process.cwd(), '../../.env');
@@ -28,7 +30,7 @@ if (missingVars.length > 0 && process.env.NODE_ENV !== 'test') {
 const port = Number(process.env.PORT || 2567);
 const clientOrigin = process.env.CLIENT_ORIGIN || '*';
 
-const app = express();
+export const app: express.Express = express();
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -70,9 +72,8 @@ app.get('/health', (req, res) => {
 // Real-time online players per map endpoint
 app.get('/api/map-stats', async (_req, res) => {
   try {
-    const defaultMaps = ['highland_sanctuary', 'cyber_rooftop', 'volcanic_caldera', 'celestial_void'];
     const counts: Record<string, number> = {};
-    defaultMaps.forEach((m) => { counts[m] = 0; });
+    getAllArenas().forEach((arena) => { counts[arena.id] = 0; });
 
     const rooms = await matchMaker.query({});
     let totalOnline = 0;
@@ -96,6 +97,18 @@ app.get('/api/map-stats', async (_req, res) => {
   }
 });
 
+app.post('/api/sync-achievements', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const achievements = Array.isArray(req.body?.achievements) ? req.body.achievements : [];
+    const result = await syncUserAchievements(token, achievements);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Failed to sync achievements' });
+  }
+});
+
 const server = http.createServer(app);
 
 const gameServer = new Server({
@@ -111,7 +124,9 @@ gameServer.define('duel_room', DuelRoom).filterBy(['isChallenge', 'arenaId']);
 gameServer.define('matchmaking', MatchmakingRoom);
 
 
-server.listen(port, '0.0.0.0', () => {
-  console.log(`[KeyFury Game Server] Listening on 0.0.0.0:${port}`);
-  console.log(`[KeyFury Game Server] Local & Mobile CORS allowed for: ${clientOrigin}`);
-});
+if (process.env.NODE_ENV !== 'test') {
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`[KeyFury Game Server] Listening on 0.0.0.0:${port}`);
+    console.log(`[KeyFury Game Server] Local & Mobile CORS allowed for: ${clientOrigin}`);
+  });
+}

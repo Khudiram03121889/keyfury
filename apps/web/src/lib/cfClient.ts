@@ -31,6 +31,9 @@ function hydrateState(raw: any): any {
 export class CfRoomAdapter {
   public sessionId = '';
   public roomId = '';
+  public get id(): string {
+    return this.roomId;
+  }
   public state: any = hydrateState({});
   public options: CfJoinOptions;
   public metadata: Record<string, any>;

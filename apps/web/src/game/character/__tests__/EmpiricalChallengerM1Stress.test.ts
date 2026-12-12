@@ -36,10 +36,10 @@ type FallbackContainer = MockPhaserContainer & {
 };
 
 const ALL_CHAR_IDS: readonly CharacterId[] = [
-  'shadow_ronin',
-  'cyber_valkyrie',
-  'volt_shinobi',
-  'void_assassin'
+  'ironman',
+  'captain_america',
+  'thor',
+  'hulk'
 ] as const;
 
 const ALL_FIGHTER_STATES: readonly FighterState[] = [
@@ -74,8 +74,9 @@ function createSampleKinematics(facing: number = 1, t: number = 0): SolvedKinema
   };
 }
 
-function assertAllGraphicsCallsFinite(g: MockPhaserGraphics, context: string): void {
-  for (const call of g.calls) {
+function assertAllGraphicsCallsFinite(g: MockPhaserGraphics, context: string, startIndex: number = 0): void {
+  for (let c = startIndex; c < g.calls.length; c++) {
+    const call = g.calls[c];
     for (let i = 0; i < call.args.length; i++) {
       const arg = call.args[i];
       if (typeof arg === 'number') {
@@ -115,6 +116,9 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
           const time = frame * 16.67; // 60fps delta
           const kinematics = createSampleKinematics(facing, time);
 
+          const gStart = mockContainer.__fallbackGraphics?.calls.length ?? 0;
+          const fxStart = mockContainer.__fallbackFxGraphics?.calls.length ?? 0;
+
           expect(() => {
             renderer.renderVectorFallback(mockScene as any, mockContainer, charId, state, kinematics, time);
           }).not.toThrow();
@@ -125,8 +129,8 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
           expect(g).toBeDefined();
           expect(fxG).toBeDefined();
 
-          assertAllGraphicsCallsFinite(g, `char=${charId}, frame=${frame}, state=${state}, facing=${facing}, baseGraphics`);
-          assertAllGraphicsCallsFinite(fxG, `char=${charId}, frame=${frame}, state=${state}, facing=${facing}, fxGraphics`);
+          assertAllGraphicsCallsFinite(g, `char=${charId}, frame=${frame}, state=${state}, facing=${facing}, baseGraphics`, gStart);
+          assertAllGraphicsCallsFinite(fxG, `char=${charId}, frame=${frame}, state=${state}, facing=${facing}, fxGraphics`, fxStart);
         }
       }
     });
@@ -148,12 +152,15 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
         const time = frame * 16.666;
         const kinematics = createSampleKinematics(facing, time);
 
+        const gStart = mockContainer.__fallbackGraphics?.calls.length ?? 0;
+        const fxStart = mockContainer.__fallbackFxGraphics?.calls.length ?? 0;
+
         expect(() => {
           renderer.renderVectorFallback(mockScene as any, mockContainer, charId, state, kinematics, time);
         }).not.toThrow();
 
-        assertAllGraphicsCallsFinite(mockContainer.__fallbackGraphics!, `Erratic Frame ${frame} - ${charId}`);
-        assertAllGraphicsCallsFinite(mockContainer.__fallbackFxGraphics!, `Erratic Frame ${frame} - ${charId} FX`);
+        assertAllGraphicsCallsFinite(mockContainer.__fallbackGraphics!, `Erratic Frame ${frame} - ${charId}`, gStart);
+        assertAllGraphicsCallsFinite(mockContainer.__fallbackFxGraphics!, `Erratic Frame ${frame} - ${charId} FX`, fxStart);
       }
     });
   });
@@ -303,7 +310,7 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
 
       // Render Frame 0
       const initialKinematics = createSampleKinematics(1, 0);
-      renderer.renderVectorFallback(mockScene as any, mockContainer, 'shadow_ronin', 'idle', initialKinematics, 0);
+      renderer.renderVectorFallback(mockScene as any, mockContainer, 'ironman', 'idle', initialKinematics, 0);
 
       // Verify initial allocation: exactly 2 graphics objects created and added to container
       expect(graphicsSpy).toHaveBeenCalledTimes(2);
@@ -344,7 +351,7 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
       const kinematics = createSampleKinematics(1, 0);
 
       // Frame 1
-      renderer.renderVectorFallback(mockScene as any, mockContainer, 'cyber_valkyrie', 'jab', kinematics, 16);
+      renderer.renderVectorFallback(mockScene as any, mockContainer, 'captain_america', 'jab', kinematics, 16);
       const g = mockContainer.__fallbackGraphics!;
       const fxG = mockContainer.__fallbackFxGraphics!;
 
@@ -354,14 +361,14 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
       expect(fxGClearCount1).toBe(1);
 
       // Frame 2
-      renderer.renderVectorFallback(mockScene as any, mockContainer, 'volt_shinobi', 'heavy', kinematics, 32);
+      renderer.renderVectorFallback(mockScene as any, mockContainer, 'thor', 'heavy', kinematics, 32);
       const gClearCount2 = g.calls.filter((c) => c.method === 'clear').length;
       const fxGClearCount2 = fxG.calls.filter((c) => c.method === 'clear').length;
       expect(gClearCount2).toBe(2);
       expect(fxGClearCount2).toBe(2);
 
       // Frame 3
-      renderer.renderVectorFallback(mockScene as any, mockContainer, 'void_assassin', 'uppercut', kinematics, 48);
+      renderer.renderVectorFallback(mockScene as any, mockContainer, 'hulk', 'uppercut', kinematics, 48);
       const gClearCount3 = g.calls.filter((c) => c.method === 'clear').length;
       const fxGClearCount3 = fxG.calls.filter((c) => c.method === 'clear').length;
       expect(gClearCount3).toBe(3);
@@ -375,8 +382,8 @@ describe('Challenger 2 M1 Empirical Stress Tests', () => {
       const kinematics1 = createSampleKinematics(1, 100);
       const kinematics2 = createSampleKinematics(-1, 100);
 
-      renderer.renderVectorFallback(mockScene as any, container1, 'shadow_ronin', 'heavy', kinematics1, 100);
-      renderer.renderVectorFallback(mockScene as any, container2, 'cyber_valkyrie', 'knockdown', kinematics2, 100);
+      renderer.renderVectorFallback(mockScene as any, container1, 'ironman', 'heavy', kinematics1, 100);
+      renderer.renderVectorFallback(mockScene as any, container2, 'captain_america', 'knockdown', kinematics2, 100);
 
       expect(container1.list.length).toBe(2);
       expect(container2.list.length).toBe(2);

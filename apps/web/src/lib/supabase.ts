@@ -1,6 +1,15 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { RankTier, getRankTier } from '../components/ranked/RankBadge';
-import { CharacterId, DEFAULT_CHARACTER_ID, isValidCharacterId, ArenaId, DEFAULT_ARENA_ID } from '@keyfury/game-core';
+import {
+  CharacterId,
+  DEFAULT_CHARACTER_ID,
+  isValidCharacterId,
+  ArenaId,
+  DEFAULT_ARENA_ID,
+  isValidArenaId,
+  evaluateMatchAchievements,
+  ACHIEVEMENT_DEFINITIONS
+} from '@keyfury/game-core';
 import { formatWarriorId } from './warriorId';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
@@ -39,8 +48,8 @@ export function getSavedSelectedArena(): ArenaId {
   if (typeof localStorage === 'undefined') return DEFAULT_ARENA_ID;
   try {
     const saved = localStorage.getItem(SELECTED_ARENA_KEY);
-    if (saved && (saved === 'cyber_rooftop' || saved === 'celestial_void' || saved === 'volcanic_caldera' || saved === 'highland_sanctuary')) {
-      return saved as ArenaId;
+    if (saved && isValidArenaId(saved)) {
+      return saved;
     }
   } catch (_e) {}
   return DEFAULT_ARENA_ID;
@@ -150,41 +159,15 @@ export interface UserAchievement {
   unlockedAt?: string;
 }
 
-export const DEFAULT_ACHIEVEMENTS: Achievement[] = [
-  // --- Beginner Tier (Easy & Onboarding) ---
-  { id: 'first_blood', title: 'First Blood', description: 'Complete your first 1v1 typing duel.', icon: '🥊', category: 'combat', maxProgress: 1, rewardXp: 50 },
-  { id: 'first_victory', title: 'First Victory', description: 'Win your first Ranked or Quick Duel match.', icon: '🏆', category: 'ranked', maxProgress: 1, rewardXp: 100 },
-  { id: 'warmup', title: 'Warmup Specialist', description: 'Reach 40+ WPM in a live match.', icon: '⚡', category: 'speed', maxProgress: 1, rewardXp: 50 },
-  { id: 'steady_fingers', title: 'Steady Fingers', description: 'Complete a match with 90%+ typing accuracy.', icon: '🎯', category: 'skill', maxProgress: 1, rewardXp: 50 },
-  { id: 'combo_starter', title: 'Combo Starter', description: 'Achieve a 5x combo streak in live combat.', icon: '🔥', category: 'combat', maxProgress: 1, rewardXp: 50 },
-  { id: 'clean_fight', title: 'Flawless Victory', description: 'Win a match with 90%+ final health remaining.', icon: '🛡️', category: 'combat', maxProgress: 1, rewardXp: 100 },
-  { id: 'bot_slayer', title: 'Bot Crusher', description: 'Defeat an AI Bot opponent in practice mode.', icon: '🤖', category: 'combat', maxProgress: 1, rewardXp: 75 },
-
-  // --- Intermediate Tier (Medium Challenge) ---
-  { id: 'speed_demon', title: 'Speed Demon', description: 'Reach 80+ WPM in a live match.', icon: '⚡', category: 'speed', maxProgress: 1, rewardXp: 100 },
-  { id: 'century_club', title: 'Century Club', description: 'Reach 100+ WPM in a live match.', icon: '💯', category: 'speed', maxProgress: 1, rewardXp: 150 },
-  { id: 'combo_master', title: 'Combo Master', description: 'Achieve a 20x combo streak in live combat.', icon: '🔥', category: 'combat', maxProgress: 1, rewardXp: 150 },
-  { id: 'sharpshooter', title: 'Sharpshooter', description: 'Complete a match with 98%+ typing accuracy.', icon: '🎯', category: 'skill', maxProgress: 1, rewardXp: 150 },
-  { id: 'veteran_warrior', title: 'Veteran Warrior', description: 'Win 10 Ranked 1v1 matches.', icon: '🥇', category: 'ranked', maxProgress: 10, rewardXp: 300 },
-  { id: 'silver_warrior', title: 'Silver Gladiator', description: 'Reach 1200+ MMR rating (Silver Tier).', icon: '⚔️', category: 'ranked', maxProgress: 1, rewardXp: 200 },
-  { id: 'gold_champion', title: 'Gold Champion', description: 'Reach 1600+ MMR rating (Gold Tier).', icon: '🎖️', category: 'ranked', maxProgress: 1, rewardXp: 300 },
-  { id: 'marathon_runner', title: 'Marathon Typist', description: 'Type 500 total words across all matches.', icon: '🏃', category: 'skill', maxProgress: 500, rewardXp: 250 },
-  { id: 'comeback_kid', title: 'Comeback Kid', description: 'Win a match after dropping below 25% health.', icon: '💖', category: 'combat', maxProgress: 1, rewardXp: 200 },
-  { id: 'bot_master', title: 'AI Dominator', description: 'Defeat a Pro or Adaptive AI Bot.', icon: '🧠', category: 'combat', maxProgress: 1, rewardXp: 150 },
-
-  // --- High Level & Elite Tier (Advanced & Hardcore) ---
-  { id: 'hyper_typist', title: 'Hyper Typist', description: 'Reach 130+ WPM in a live match.', icon: '🚀', category: 'speed', maxProgress: 1, rewardXp: 250 },
-  { id: 'lightning_strike', title: 'Lightning Velocity', description: 'Reach 150+ WPM in a live match.', icon: '⚡', category: 'speed', maxProgress: 1, rewardXp: 500 },
-  { id: 'perfectionist', title: 'Pure Perfection', description: 'Win a 1v1 match with 100% typing accuracy.', icon: '✨', category: 'skill', maxProgress: 1, rewardXp: 300 },
-  { id: 'unbreakable', title: 'Unbreakable Combo', description: 'Achieve a 50x combo streak in a live duel.', icon: '💥', category: 'combat', maxProgress: 1, rewardXp: 350 },
-  { id: 'platinum_elite', title: 'Platinum Elite', description: 'Reach 2000+ MMR rating (Platinum Tier).', icon: '💠', category: 'ranked', maxProgress: 1, rewardXp: 400 },
-  { id: 'diamond_ascendant', title: 'Diamond Ascendant', description: 'Reach 2400+ MMR rating (Diamond Tier).', icon: '💎', category: 'ranked', maxProgress: 1, rewardXp: 500 },
-  { id: 'master_realm', title: 'Master Realm', description: 'Reach 2800+ MMR rating (Master Tier).', icon: '⚡', category: 'ranked', maxProgress: 1, rewardXp: 750 },
-  { id: 'grandmaster_god', title: 'Grandmaster Deity', description: 'Reach 3200+ MMR rating (Grandmaster Tier).', icon: '👑', category: 'ranked', maxProgress: 1, rewardXp: 1000 },
-  { id: 'keyboard_god', title: 'Keyboard God', description: 'Win 25 Ranked 1v1 matches.', icon: '👑', category: 'ranked', maxProgress: 25, rewardXp: 500 },
-  { id: 'legendary_warrior', title: 'Legendary Century', description: 'Win 100 Ranked 1v1 matches.', icon: '⚔️', category: 'ranked', maxProgress: 100, rewardXp: 1500 },
-  { id: 'wordsmith_master', title: 'Word Titan', description: 'Type 2,500 total words across all matches.', icon: '📚', category: 'skill', maxProgress: 2500, rewardXp: 800 }
-];
+export const DEFAULT_ACHIEVEMENTS: Achievement[] = ACHIEVEMENT_DEFINITIONS.map((def) => ({
+  id: def.id,
+  title: def.title,
+  description: def.description,
+  icon: def.icon,
+  category: def.category,
+  maxProgress: def.maxProgress,
+  rewardXp: def.rewardXp
+}));
 
 // Fallback profiles array for offline or fallback global leaderboard
 const MOCK_LEADERBOARD: UserProfile[] = [];
@@ -281,33 +264,6 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
   const localAvatar = localStorage.getItem('keyfury_avatar') || '';
   const savedCharacter = getSavedSelectedCharacter();
 
-  if (localId && localName) {
-    const savedProfile = localStorage.getItem(`keyfury_profile_${localId}`);
-    let savedMmr = 1000;
-    if (savedProfile) {
-      try {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed?.mmr === 'number') savedMmr = parsed.mmr;
-      } catch (_e) {}
-    } else {
-      const gMmr = localStorage.getItem('keyfury_guest_mmr');
-      if (gMmr) savedMmr = parseInt(gMmr, 10) || 1000;
-    }
-
-    return {
-      id: localId,
-      displayName: localName,
-      keycapTheme: localTheme,
-      avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${localName}`,
-      selectedCharacter: savedCharacter,
-      characterId: savedCharacter,
-      mmr: savedMmr,
-      rankTier: getRankTier(savedMmr),
-      rankDivision: 'I',
-      isGuest: true
-    };
-  }
-
   if (supabase) {
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -332,12 +288,12 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
 
       const { data: authData } = await supabase.auth.signInAnonymously();
       if (authData?.session?.user) {
-        const generatedName = `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
+        const generatedName = localName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
         const g: GuestProfile = {
           id: authData.session.user.id,
           displayName: generatedName,
-          keycapTheme: 'cyberpunk',
-          avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${generatedName}`,
+          keycapTheme: localTheme,
+          avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${generatedName}`,
           selectedCharacter: savedCharacter,
           characterId: savedCharacter,
           mmr: 1000,
@@ -365,6 +321,33 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
     } catch (err) {
       console.warn('[Supabase] Anonymous session setup warning:', err);
     }
+  }
+
+  if (localId && localName) {
+    const savedProfile = localStorage.getItem(`keyfury_profile_${localId}`);
+    let savedMmr = 1000;
+    if (savedProfile) {
+      try {
+        const parsed = JSON.parse(savedProfile);
+        if (typeof parsed?.mmr === 'number') savedMmr = parsed.mmr;
+      } catch (_e) {}
+    } else {
+      const gMmr = localStorage.getItem('keyfury_guest_mmr');
+      if (gMmr) savedMmr = parseInt(gMmr, 10) || 1000;
+    }
+
+    return {
+      id: localId,
+      displayName: localName,
+      keycapTheme: localTheme,
+      avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${localName}`,
+      selectedCharacter: savedCharacter,
+      characterId: savedCharacter,
+      mmr: savedMmr,
+      rankTier: getRankTier(savedMmr),
+      rankDivision: 'I',
+      isGuest: true
+    };
   }
 
   // Fallback guest UUID generation for offline / local mode
@@ -586,6 +569,7 @@ export async function linkWarriorId(
   // 1. Try finding matching profile in Supabase profiles
   if (supabase) {
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -594,6 +578,15 @@ export async function linkWarriorId(
       if (!error && data && data.length > 0) {
         const match = data.find(p => formatWarriorId(p.id).toUpperCase() === code);
         if (match) {
+          // Never overwrite localStorage identity to a different UUID while online with an active auth session,
+          // as doing so causes activeUser.id !== auth.uid() and breaks friendships/challenge_invites RLS.
+          if (session?.user && match.id !== session.user.id) {
+            return {
+              success: false,
+              message: `Found Warrior ${match.display_name} (${code}). To switch to this account on another device, please sign in with Email or OAuth.`
+            };
+          }
+
           localStorage.setItem('keyfury_guest_id', match.id);
           localStorage.setItem('keyfury_guest_name', match.display_name);
           if (match.avatar_url) localStorage.setItem('keyfury_avatar', match.avatar_url);
@@ -621,9 +614,14 @@ export async function linkWarriorId(
     } catch (err: any) {
       console.warn('Supabase lookup warning during linkWarriorId:', err);
     }
+
+    return {
+      success: false,
+      message: `No warrior found with ID ${code}. Make sure you have signed in on your other device first.`
+    };
   }
 
-  // 2. Check local accounts
+  // 2. Check local accounts (offline mode only)
   try {
     const accounts = JSON.parse(localStorage.getItem('keyfury_user_accounts') || '[]');
     const accountMatch = accounts.find((a: any) => formatWarriorId(a.id).toUpperCase() === code);
@@ -639,24 +637,10 @@ export async function linkWarriorId(
     }
   } catch (_e) {}
 
-  // 3. Fallback: adopt the warrior code directly as the player's persistent identity
+  // 3. Offline fallback: adopt the warrior code locally without corrupting Supabase UUID profiles
   localStorage.setItem('keyfury_guest_id', code);
   const existingName = localStorage.getItem('keyfury_guest_name') || `Warrior ${code.slice(-4)}`;
   localStorage.setItem('keyfury_guest_name', existingName);
-
-  // If supabase is available, attempt to register this profile so other devices find it immediately
-  if (supabase) {
-    try {
-      await supabase.from('profiles').upsert([{
-        id: code,
-        display_name: existingName,
-        keycap_theme: localStorage.getItem('keyfury_theme') || 'cyberpunk',
-        mmr: 1000,
-        rank_tier: 'Bronze',
-        rank_division: 'I'
-      }]);
-    } catch (_e) {}
-  }
 
   const p = await getUserProfile(code);
   return {
@@ -707,10 +691,11 @@ export async function convertGuestToAccount(email: string, pass: string, display
       await supabase.from('profiles').upsert([{
         id: updateData.user.id,
         display_name: finalDisplayName,
+        is_guest: false,
         mmr: 1000,
         rank_tier: 'Bronze',
         rank_division: 'I',
-        placement_remaining: 5
+        placement_remaining: 10
       }]);
     }
     return updateData;
@@ -1026,39 +1011,6 @@ export async function getLeaderboard(limit = 100, offset = 0): Promise<UserProfi
     }
   }
 
-  const BENCHMARKS: Partial<UserProfile>[] = [
-    { id: 'bm-gm-1', displayName: 'ZenithOverlord', mmr: 3340, rankTier: 'Grandmaster', wins: 88, losses: 12, avgWpm: 142, peakWpm: 158, accuracy: 99.4, bio: 'Apex Keyboard Grandmaster' },
-    { id: 'bm-m-1', displayName: 'OdinsonPrime', mmr: 2920, rankTier: 'Master', wins: 64, losses: 18, avgWpm: 126, peakWpm: 140, accuracy: 98.8, bio: 'Asgardian Thunder Master' },
-    { id: 'bm-d-1', displayName: 'SentinelCap', mmr: 2510, rankTier: 'Diamond', wins: 49, losses: 21, avgWpm: 112, peakWpm: 128, accuracy: 98.1, bio: 'Vibranium Shield Ace' },
-    { id: 'bm-p-1', displayName: 'StarkMark85', mmr: 2140, rankTier: 'Platinum', wins: 38, losses: 22, avgWpm: 98, peakWpm: 115, accuracy: 97.5, bio: 'Arc Repulsor Duelist' },
-    { id: 'bm-g-1', displayName: 'HyperStrike', mmr: 1720, rankTier: 'Gold', wins: 28, losses: 20, avgWpm: 84, peakWpm: 98, accuracy: 96.8, bio: 'Gold Tier Gladiator' },
-    { id: 'bm-s-1', displayName: 'SwiftStriker', mmr: 1350, rankTier: 'Silver', wins: 18, losses: 16, avgWpm: 68, peakWpm: 82, accuracy: 95.4, bio: 'Silver League Challenger' }
-  ];
-
-  BENCHMARKS.forEach((bm) => {
-    if (!profiles.some((p) => p.displayName.toLowerCase() === bm.displayName?.toLowerCase())) {
-      const mmr = bm.mmr || 1000;
-      profiles.push({
-        id: bm.id!,
-        displayName: bm.displayName!,
-        avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${bm.displayName}`,
-        bio: bm.bio || 'Competitive Warrior',
-        keycapTheme: 'cyberpunk',
-        accentColor: '#38bdf8',
-        mmr,
-        rankTier: bm.rankTier || getRankTier(mmr),
-        rankDivision: 'I',
-        matchesPlayed: (bm.wins || 0) + (bm.losses || 0),
-        wins: bm.wins || 0,
-        losses: bm.losses || 0,
-        avgWpm: bm.avgWpm || 75,
-        peakWpm: bm.peakWpm || 90,
-        accuracy: bm.accuracy || 96,
-        isGuest: false
-      });
-    }
-  });
-
   profiles.sort((a, b) => (b.mmr ?? 1000) - (a.mmr ?? 1000));
   return profiles.slice(offset, offset + limit);
 }
@@ -1071,24 +1023,50 @@ export async function getMatchHistory(userId: string, limit = 10): Promise<Match
     try {
       const { data, error } = await supabase
         .from('match_players')
-        .select('match_id, result, final_health, accepted_wpm, accuracy, highest_combo, words_completed, joined_at')
+        .select('match_id, result, final_health, accepted_wpm, accuracy, highest_combo, words_completed, joined_at, matches(id, end_reason, integrity_status)')
         .eq('profile_id', userId)
         .order('joined_at', { ascending: false })
         .limit(limit);
 
       if (!error && data && data.length > 0) {
-        remoteHistory = data.map((d: any) => ({
-          match_id: d.match_id,
-          result: (String(d.result || '').toUpperCase() || 'LOSS') as 'WIN' | 'LOSS' | 'DRAW',
-          final_health: d.final_health,
-          accepted_wpm: Number(d.accepted_wpm),
-          accuracy: Number(d.accuracy),
-          highest_combo: d.highest_combo,
-          words_completed: d.words_completed,
-          joined_at: d.joined_at,
-          opponent_name: 'Opponent Warrior',
-          mode: '1v1 Duel'
-        }));
+        const matchIds = data.map((d: any) => d.match_id).filter(Boolean);
+        const opponentNameByMatchId = new Map<string, string>();
+
+        if (matchIds.length > 0) {
+          const { data: oppRows } = await supabase
+            .from('match_players')
+            .select('match_id, profile_id, profiles(display_name)')
+            .in('match_id', matchIds)
+            .neq('profile_id', userId);
+
+          if (oppRows) {
+            for (const row of oppRows as any[]) {
+              const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+              if (row.match_id && prof?.display_name) {
+                opponentNameByMatchId.set(row.match_id, prof.display_name);
+              }
+            }
+          }
+        }
+
+        remoteHistory = data.map((d: any) => {
+          const matchMeta = Array.isArray(d.matches) ? d.matches[0] : d.matches;
+          const oppName = opponentNameByMatchId.get(d.match_id);
+          const isPractice = !oppName || matchMeta?.integrity_status === 'practice';
+          return {
+            match_id: d.match_id,
+            result: (String(d.result || '').toUpperCase() || 'LOSS') as 'WIN' | 'LOSS' | 'DRAW',
+            final_health: d.final_health,
+            accepted_wpm: Number(d.accepted_wpm),
+            accuracy: Number(d.accuracy),
+            highest_combo: d.highest_combo,
+            words_completed: d.words_completed,
+            joined_at: d.joined_at,
+            opponent_name: oppName || (isPractice ? 'AI Bot' : 'Opponent Warrior'),
+            mode: isPractice ? 'Practice vs AI' : 'Ranked 1v1',
+            mmr_delta: d.mmr_delta ?? d.elo_delta ?? undefined
+          };
+        });
       }
     } catch (_err) {
       // Fall through
@@ -1096,7 +1074,20 @@ export async function getMatchHistory(userId: string, limit = 10): Promise<Match
   }
 
   const localHistory: MatchHistoryItem[] = JSON.parse(localStorage.getItem(`keyfury_history_${userId}`) || '[]');
-  const combined = [...remoteHistory, ...localHistory];
+  const localByMatchId = new Map<string, MatchHistoryItem>(
+    localHistory.map((item) => [item.match_id, item])
+  );
+  const enrichedRemote = remoteHistory.map((item) => {
+    const localMatch = localByMatchId.get(item.match_id);
+    if (!localMatch) return item;
+    return {
+      ...item,
+      opponent_name: item.opponent_name || localMatch.opponent_name,
+      mode: localMatch.mode || item.mode,
+      mmr_delta: item.mmr_delta ?? localMatch.mmr_delta
+    };
+  });
+  const combined = [...enrichedRemote, ...localHistory];
   // ponytail: deduplicate across remote & local by match_id or matching timestamp/stats
   const uniqueHistory = combined.filter((item, index, self) =>
     index === self.findIndex((t) => (
@@ -1166,6 +1157,7 @@ export async function getUserAchievements(userId: string): Promise<UserAchieveme
 export async function saveMatchStats(
   userId: string,
   stats: {
+    matchId?: string;
     result: 'WIN' | 'LOSS' | 'DRAW';
     wpm: number;
     accuracy: number;
@@ -1176,11 +1168,18 @@ export async function saveMatchStats(
     mode?: string;
     mmrDelta?: number;
     finalMmr?: number;
+    isRanked?: boolean;
+    isBotMatch?: boolean;
+    botDifficulty?: string;
   }
 ): Promise<{ newAchievements: Achievement[] }> {
+  const defaultDelta = stats.result === 'WIN' ? 24 : (stats.result === 'LOSS' ? -16 : 0);
+  const resolvedDelta = stats.mmrDelta ?? defaultDelta;
+  const resolvedMatchId = stats.matchId || `m_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+
   // 1. Save match item to user local/remote history
   const matchItem: MatchHistoryItem = {
-    match_id: `m_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    match_id: resolvedMatchId,
     result: stats.result,
     final_health: stats.finalHealth,
     accepted_wpm: stats.wpm,
@@ -1190,12 +1189,15 @@ export async function saveMatchStats(
     joined_at: new Date().toISOString(),
     opponent_name: stats.opponentName || 'Opponent Warrior',
     mode: stats.mode || 'Ranked 1v1',
-    mmr_delta: stats.mmrDelta || (stats.result === 'WIN' ? 24 : -16)
+    mmr_delta: resolvedDelta
   };
 
   const currentHistory: MatchHistoryItem[] = JSON.parse(localStorage.getItem(`keyfury_history_${userId}`) || '[]');
   
-  // ponytail: deduplicate if identical match was recorded within 3 seconds
+  // Deduplicate by explicit matchId or if identical match was recorded within 3 seconds
+  if (stats.matchId && currentHistory.some((h) => h.match_id === stats.matchId)) {
+    return { newAchievements: [] };
+  }
   if (currentHistory.length > 0) {
     const last = currentHistory[0];
     const timeDiff = Math.abs(Date.now() - new Date(last.joined_at).getTime());
@@ -1224,7 +1226,7 @@ export async function saveMatchStats(
   );
   const newMmr = stats.finalMmr !== undefined
     ? Math.max(0, stats.finalMmr)
-    : Math.max(0, (currentProfile?.mmr || 1000) + (stats.mmrDelta || (stats.result === 'WIN' ? 24 : -16)));
+    : Math.max(0, (currentProfile?.mmr || 1000) + resolvedDelta);
   const newTier = getRankTier(newMmr);
 
   const isRegistered = (() => {
@@ -1286,93 +1288,34 @@ export async function saveMatchStats(
     window.dispatchEvent(new CustomEvent('keyfury_stats_updated', { detail: updatedProfile }));
   }
 
-  // 2. Evaluate Achievements (strictly once per achievement)
+  // 2. Evaluate Achievements using shared @keyfury/game-core rules (200-HP thresholds 180/50 & rankedOnly guard)
   const currentAchievements: UserAchievement[] = await getUserAchievements(userId);
-  const newlyUnlocked: Achievement[] = [];
+  const isBotMatch =
+    stats.isBotMatch ??
+    Boolean(
+      stats.mode?.toLowerCase().includes('bot') ||
+      stats.mode?.toLowerCase().includes('practice') ||
+      stats.opponentName?.toLowerCase().includes('bot')
+    );
+  const isRanked =
+    stats.isRanked ??
+    (!isBotMatch && !stats.mode?.toLowerCase().includes('challenge') && !stats.mode?.toLowerCase().includes('practice'));
 
-  const updatedAchievements: UserAchievement[] = DEFAULT_ACHIEVEMENTS.map((ach) => {
-    const existing = currentAchievements.find((a) => a.achievementId === ach.id);
-    let progress = existing ? existing.progress : 0;
-    const isAlreadyUnlocked = existing ? existing.unlocked : false;
-
-    if (isAlreadyUnlocked) {
-      return {
-        achievementId: ach.id,
-        progress: ach.maxProgress,
-        unlocked: true,
-        unlockedAt: existing?.unlockedAt || new Date().toISOString()
-      };
-    }
-
-    let newlyEarned = false;
-    const userMmr = newMmr;
-
-    // Speed milestones
-    if (ach.id === 'warmup' && stats.wpm >= 40) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'speed_demon' && stats.wpm >= 80) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'century_club' && stats.wpm >= 100) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'hyper_typist' && stats.wpm >= 130) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'lightning_strike' && stats.wpm >= 150) { progress = 1; newlyEarned = true; }
-
-    // Accuracy & Skill
-    else if (ach.id === 'steady_fingers' && stats.accuracy >= 90) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'sharpshooter' && stats.accuracy >= 98) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'perfectionist' && stats.accuracy >= 100 && stats.result === 'WIN') { progress = 1; newlyEarned = true; }
-
-    // Combo streaks
-    else if (ach.id === 'combo_starter' && stats.maxCombo >= 5) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'combo_master' && stats.maxCombo >= 20) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'unbreakable' && stats.maxCombo >= 50) { progress = 1; newlyEarned = true; }
-
-    // Combat & Health
-    else if (ach.id === 'first_blood') { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'first_victory' && stats.result === 'WIN') { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'clean_fight' && stats.result === 'WIN' && stats.finalHealth >= 90) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'comeback_kid' && stats.result === 'WIN' && stats.finalHealth <= 25 && stats.finalHealth > 0) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'bot_slayer' && stats.result === 'WIN' && stats.opponentName?.toLowerCase().includes('bot')) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'bot_master' && stats.result === 'WIN' && (stats.opponentName?.toLowerCase().includes('pro') || stats.opponentName?.toLowerCase().includes('adaptive'))) { progress = 1; newlyEarned = true; }
-
-    // Cumulative Match Wins & Words
-    else if (ach.id === 'veteran_warrior') {
-      progress = Math.min(10, (existing?.progress || 0) + (stats.result === 'WIN' ? 1 : 0));
-      if (progress >= 10) newlyEarned = true;
-    }
-    else if (ach.id === 'keyboard_god') {
-      progress = Math.min(25, (existing?.progress || 0) + (stats.result === 'WIN' ? 1 : 0));
-      if (progress >= 25) newlyEarned = true;
-    }
-    else if (ach.id === 'legendary_warrior') {
-      progress = Math.min(100, (existing?.progress || 0) + (stats.result === 'WIN' ? 1 : 0));
-      if (progress >= 100) newlyEarned = true;
-    }
-    else if (ach.id === 'marathon_runner') {
-      progress = Math.min(500, (existing?.progress || 0) + (stats.wordsCompleted || 0));
-      if (progress >= 500) newlyEarned = true;
-    }
-    else if (ach.id === 'wordsmith_master') {
-      progress = Math.min(2500, (existing?.progress || 0) + (stats.wordsCompleted || 0));
-      if (progress >= 2500) newlyEarned = true;
-    }
-
-    // Competitive Rank Tiers & MMR
-    else if (ach.id === 'silver_warrior' && userMmr >= 1200) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'gold_champion' && userMmr >= 1600) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'platinum_elite' && userMmr >= 2000) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'diamond_ascendant' && userMmr >= 2400) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'master_realm' && userMmr >= 2800) { progress = 1; newlyEarned = true; }
-    else if (ach.id === 'grandmaster_god' && userMmr >= 3200) { progress = 1; newlyEarned = true; }
-
-    if (newlyEarned) {
-      newlyUnlocked.push(ach);
-    }
-
-    return {
-      achievementId: ach.id,
-      progress: newlyEarned ? ach.maxProgress : progress,
-      unlocked: newlyEarned,
-      unlockedAt: newlyEarned ? new Date().toISOString() : undefined
-    };
-  });
+  const { updatedAchievements, newlyUnlocked } = evaluateMatchAchievements(
+    {
+      result: stats.result.toLowerCase() as 'win' | 'loss' | 'draw',
+      wpm: stats.wpm,
+      accuracy: stats.accuracy,
+      highestCombo: stats.maxCombo,
+      finalHealth: stats.finalHealth,
+      wordsCompleted: stats.wordsCompleted,
+      newMmr,
+      isRanked,
+      isBotMatch,
+      botDifficulty: stats.botDifficulty
+    },
+    currentAchievements
+  );
 
   localStorage.setItem(`keyfury_achievements_${userId}`, JSON.stringify(updatedAchievements));
 

@@ -38,10 +38,10 @@ type FallbackContainer = MockPhaserContainer & {
 };
 
 const CHAR_IDS: readonly CharacterId[] = [
-  'shadow_ronin',
-  'cyber_valkyrie',
-  'volt_shinobi',
-  'void_assassin'
+  'ironman',
+  'captain_america',
+  'thor',
+  'hulk'
 ] as const;
 
 const FIGHTER_STATES: readonly FighterState[] = [
@@ -114,10 +114,10 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       const chars = getAllCharacters();
       expect(chars).toHaveLength(4);
       const ids = chars.map((c) => c.id);
-      expect(ids).toContain('shadow_ronin');
-      expect(ids).toContain('cyber_valkyrie');
-      expect(ids).toContain('volt_shinobi');
-      expect(ids).toContain('void_assassin');
+      expect(ids).toContain('ironman');
+      expect(ids).toContain('captain_america');
+      expect(ids).toContain('thor');
+      expect(ids).toContain('hulk');
     });
 
     for (const charId of CHAR_IDS) {
@@ -198,16 +198,16 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
     });
 
     it('handles character registry lookup, fallback, and validation guards', () => {
-      expect(DEFAULT_CHARACTER_ID).toBe('shadow_ronin');
-      expect(getCharacterDefinition('shadow_ronin').id).toBe('shadow_ronin');
-      expect(getCharacterDefinition('invalid_id').id).toBe('shadow_ronin');
-      expect(getCharacterDefinition(null).id).toBe('shadow_ronin');
-      expect(getCharacterDefinition(undefined).id).toBe('shadow_ronin');
+      expect(DEFAULT_CHARACTER_ID).toBe('ironman');
+      expect(getCharacterDefinition('ironman').id).toBe('ironman');
+      expect(getCharacterDefinition('invalid_id').id).toBe('ironman');
+      expect(getCharacterDefinition(null).id).toBe('ironman');
+      expect(getCharacterDefinition(undefined).id).toBe('ironman');
 
-      expect(isValidCharacterId('shadow_ronin')).toBe(true);
-      expect(isValidCharacterId('cyber_valkyrie')).toBe(true);
-      expect(isValidCharacterId('volt_shinobi')).toBe(true);
-      expect(isValidCharacterId('void_assassin')).toBe(true);
+      expect(isValidCharacterId('ironman')).toBe(true);
+      expect(isValidCharacterId('captain_america')).toBe(true);
+      expect(isValidCharacterId('thor')).toBe(true);
+      expect(isValidCharacterId('hulk')).toBe(true);
       expect(isValidCharacterId('unknown_hero')).toBe(false);
       expect(isValidCharacterId(null)).toBe(false);
       expect(isValidCharacterId(123)).toBe(false);
@@ -320,7 +320,7 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
 
       it('handles collapsed/singular shoulder and neck points gracefully', () => {
         const g = new MockPhaserGraphics();
-        const charDef = CHARACTER_REGISTRY.cyber_valkyrie;
+        const charDef = CHARACTER_REGISTRY.captain_america;
         drawCharacterPauldronsAndTorso(
           g as any,
           { x: 200, y: 275 },
@@ -564,7 +564,7 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       renderer.renderVectorFallback(
         mockScene as any,
         mockContainer as any,
-        'shadow_ronin',
+        'ironman',
         'heavy',
         kin,
         0
@@ -576,7 +576,7 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       renderer.renderVectorFallback(
         mockScene as any,
         mockContainer as any,
-        'cyber_valkyrie',
+        'captain_america',
         'idle',
         kin,
         16
@@ -594,7 +594,7 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       renderer.renderRagdollTexturedFighter(
         mockScene as any,
         mockContainer as any,
-        'shadow_ronin',
+        'ironman',
         ragdoll,
         500
       );
@@ -777,18 +777,18 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       renderer.renderVectorFallback(
         mockScene as any,
         mockContainer as any,
-        'shadow_ronin',
+        'ironman',
         'idle',
         kin,
         0
       );
       expect(mockContainer.__fallbackGraphics).toBeDefined();
 
-      // 2. Register atlas metadata for shadow_ronin
+      // 2. Register atlas metadata for ironman
       const mockAtlasMetadata: CharacterAtlasMetadata = {
-        characterId: 'shadow_ronin',
+        characterId: 'ironman',
         version: '1.0.0',
-        image: '/assets/characters/shadow_ronin/atlas.png',
+        image: '/assets/characters/ironman/atlas.png',
         parts: {
           head: { x: 0, y: 0, w: 64, h: 64, pivotX: 0.5, pivotY: 0.5 },
           torso: { x: 64, y: 0, w: 72, h: 96, pivotX: 0.5, pivotY: 0.2 },
@@ -812,19 +812,19 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
         }
       };
 
-      const registered = ModularAtlasManager.registerAtlas(mockScene as any, 'shadow_ronin', mockAtlasMetadata);
+      const registered = ModularAtlasManager.registerAtlas(mockScene as any, 'ironman', mockAtlasMetadata);
       expect(registered).toBe(true);
-      expect(ModularAtlasManager.isAtlasLoaded(mockScene as any, 'shadow_ronin')).toBe(true);
+      expect(ModularAtlasManager.isAtlasLoaded(mockScene as any, 'ironman')).toBe(true);
 
       // 3. Create sprite rig container
-      const spriteContainer = renderer.createFighterRigContainer(mockScene as any, 'shadow_ronin');
+      const spriteContainer = renderer.createFighterRigContainer(mockScene as any, 'ironman');
       expect(spriteContainer.list.length).toBe(20);
 
       // 4. Render textured fighter
       renderer.renderTexturedFighter(
         mockScene as any,
         spriteContainer as any,
-        'shadow_ronin',
+        'ironman',
         'heavy',
         kin,
         100
@@ -835,12 +835,12 @@ describe('Procedural Vector Fighter Renderer E2E Test Suite', () => {
       expect(spriteContainer.list[19].visible).toBe(true);
 
       // 5. Concurrently render procedural fighter for Cyber Valkyrie (no atlas loaded)
-      expect(ModularAtlasManager.isAtlasLoaded(mockScene as any, 'cyber_valkyrie')).toBe(false);
+      expect(ModularAtlasManager.isAtlasLoaded(mockScene as any, 'captain_america')).toBe(false);
       const proceduralContainer = new MockPhaserContainer() as FallbackContainer;
       renderer.renderVectorFallback(
         mockScene as any,
         proceduralContainer as any,
-        'cyber_valkyrie',
+        'captain_america',
         'heavy',
         kin,
         100

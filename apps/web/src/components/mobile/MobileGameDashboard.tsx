@@ -178,12 +178,11 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
   };
 
   useEffect(() => {
-    if (activeTab === 'friends') {
-      loadFriendsData();
-      const unsub = subscribeToFriendshipUpdates(activeUser.id, loadFriendsData);
-      return () => unsub();
-    }
-  }, [activeTab, activeUser.id, onlineUserIds]);
+    if (!activeUser?.id) return;
+    loadFriendsData();
+    const unsub = subscribeToFriendshipUpdates(activeUser.id, loadFriendsData);
+    return () => unsub();
+  }, [activeUser.id, onlineUserIds]);
 
   // Leaderboard loader
   useEffect(() => {
@@ -616,7 +615,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                 }}
               >
                 <Sparkles size={14} />
-                <span>CHAMPIONS (4)</span>
+                <span>CHAMPIONS ({allCharacters.length})</span>
               </button>
               <button
                 type="button"
@@ -627,7 +626,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                 }}
               >
                 <Compass size={14} />
-                <span>ARENAS (4)</span>
+                <span>ARENAS ({allArenas.length})</span>
               </button>
             </div>
 
@@ -939,7 +938,10 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                       <button
                         type="button"
                         className="mobile-duel-friend-btn"
-                        onClick={() => onDirectChallengeFriend(f)}
+                        onClick={() => {
+                          setActiveTab('battle');
+                          onDirectChallengeFriend(f);
+                        }}
                       >
                         <Swords size={14} /> Duel
                       </button>
@@ -1065,7 +1067,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                   .filter((p) => {
                     if (p.isGuest) return false;
                     const matchesName = p.displayName.toLowerCase().includes(searchWarrior.toLowerCase());
-                    const matchesTier = tierFilter === 'All' || p.rankTier === tierFilter || getRankTier(p.mmr ?? 1000) === tierFilter;
+                    const matchesTier = tierFilter === 'All' || getRankTier(p.mmr ?? 1000) === tierFilter;
                     return matchesName && matchesTier;
                   })
                   .slice(0, 25)
@@ -1115,7 +1117,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                 />
               </div>
               <div className="mobile-profile-details">
-                <div className="mobile-profile-title-tag">AZURE KATANA PHANTOM</div>
+                <div className="mobile-profile-title-tag">{warriorTier.toUpperCase()} WARRIOR</div>
                 <h2 className="mobile-profile-name">{activeUser.displayName}</h2>
                 <div className="mobile-profile-id-row" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span className="mobile-profile-id-text">ID: {formatWarriorId(activeUser.id)}</span>
@@ -1167,7 +1169,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
               <div className="mobile-telemetry-cell">
                 <span className="telemetry-label">AVG SPEED</span>
                 <strong className="telemetry-value" style={{ color: '#38bdf8' }}>
-                  {(activeUser as any).avgWpm || 78} WPM
+                  {(activeUser as any).avgWpm ?? 0} WPM
                 </strong>
                 <span className="telemetry-sub">Flawless Cadence</span>
               </div>
@@ -1175,7 +1177,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
               <div className="mobile-telemetry-cell">
                 <span className="telemetry-label">BEST STREAK</span>
                 <strong className="telemetry-value" style={{ color: '#f59e0b' }}>
-                  {(activeUser as any).bestStreak || 34} HITS
+                  {(activeUser as any).bestStreak ?? 0} HITS
                 </strong>
                 <span className="telemetry-sub">Combo Multiplier</span>
               </div>

@@ -20,6 +20,12 @@ export interface MatchPlayerStats {
 
 export interface PostMatchScreenProps {
   isWinner: boolean;
+  isDraw?: boolean;
+  endReason?: string;
+  isBotMatch?: boolean;
+  isRanked?: boolean;
+  matchSaveId?: string;
+  skipSave?: boolean;
   playerStats: MatchPlayerStats;
   opponentStats: MatchPlayerStats;
   userProfile?: UserProfile | null;
@@ -35,6 +41,12 @@ export interface PostMatchScreenProps {
 
 export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
   isWinner,
+  isDraw = false,
+  endReason,
+  isBotMatch = false,
+  isRanked = true,
+  matchSaveId,
+  skipSave = false,
   playerStats,
   opponentStats,
   userProfile,
@@ -47,7 +59,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
   onAcceptRematch,
   onDeclineRematch
 }) => {
-  const mmrDelta = playerStats.mmrDelta ?? (isWinner ? 24 : -16);
+  const mmrDelta = playerStats.mmrDelta ?? 0;
   const startingMmr = Math.max(0, (userProfile?.mmr ?? 1000));
   const finalMmr = playerStats.newMmr !== undefined
     ? Math.max(0, playerStats.newMmr)
@@ -99,20 +111,25 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
 
   const [toastAchievement, setToastAchievement] = useState<Achievement | null>(null);
   const [showToast, setShowToast] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Save detailed stats & check achievements strictly ONCE per match
   useEffect(() => {
     const targetId = userProfile?.id || localStorage.getItem('keyfury_guest_id');
-    if (targetId && !hasSavedRef.current) {
+    if (targetId && !hasSavedRef.current && !skipSave) {
       hasSavedRef.current = true;
       saveMatchStats(targetId, {
-        result: isWinner ? 'WIN' : 'LOSS',
+        matchId: matchSaveId,
+        result: isDraw ? 'DRAW' : (isWinner ? 'WIN' : 'LOSS'),
         wpm: playerStats.wpm,
         accuracy: playerStats.accuracy,
         maxCombo: playerStats.maxCombo,
         finalHealth: playerStats.finalHealth,
         wordsCompleted: playerStats.wordsCompleted,
         opponentName: opponentStats.displayName,
+        mode: isBotMatch ? 'Practice vs AI' : (isRanked ? 'Ranked 1v1' : 'Private Challenge'),
+        isBotMatch,
+        isRanked,
         mmrDelta,
         finalMmr
       }).then(({ newAchievements }) => {
@@ -121,14 +138,20 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
           // Show floating transient notification for achievements
           setToastAchievement(newAchievements[0]);
           setShowToast(true);
-          const timer = setTimeout(() => {
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => {
             setShowToast(false);
           }, 4500);
-          return () => clearTimeout(timer);
         }
       });
     }
-  }, [userProfile?.id, isWinner, playerStats, opponentStats, mmrDelta, finalMmr]);
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, [userProfile?.id, isWinner, isDraw, isBotMatch, isRanked, matchSaveId, skipSave, playerStats, opponentStats, mmrDelta, finalMmr]);
 
   const initialTier = getRankTier(initialMmr);
   const currentTier = getRankTier(currentMmr);
@@ -153,10 +176,10 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
     const warriorId = formatWarriorId(userProfile?.id || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_guest_id') : ''));
     const statText = [
       `⚔️ KEYFURY TYPING DUEL (keyfury.in) ⚔️`,
-      `🏆 ${isWinner ? 'VICTORY' : 'DEFEAT'} vs ${opponentStats.displayName}`,
+      `🏆 ${isDraw ? 'DRAW' : isWinner ? 'VICTORY' : 'DEFEAT'} vs ${opponentStats.displayName}`,
       `👤 Warrior: ${playerStats.displayName} (ID: ${warriorId})`,
       `⚡ Speed: ${playerStats.wpm} WPM | Acc: ${playerStats.accuracy}%`,
-      `💥 Max Combo: ${playerStats.maxCombo}x | Health: ${playerStats.finalHealth}%`,
+      `💥 Max Combo: ${playerStats.maxCombo}x | Health: ${playerStats.finalHealth} HP`,
       `🎯 Rank: ${getRankTier(finalMmr)} (${finalMmr} MMR)`,
       unlockedAchievements.length > 0
         ? `🌟 Unlocked: ${unlockedAchievements.map(a => `${a.icon} ${a.title}`).join(', ')}`
@@ -303,15 +326,17 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
           height: isMobile ? 'auto' : '100%',
           overflow: isMobile ? 'visible' : 'hidden'
         }}>
-          {/* Victory / Defeat Hero Banner */}
+          {/* Victory / Defeat / Draw Hero Banner */}
           <div className="glass-panel" style={{
             padding: isMobile ? '14px 16px' : '12px 18px',
             textAlign: 'center',
             position: 'relative',
             overflow: 'hidden',
-            border: isWinner ? '2px solid rgba(52, 211, 153, 0.4)' : '2px solid rgba(244, 63, 94, 0.4)',
-            boxShadow: isWinner ? '0 0 35px rgba(52, 211, 153, 0.2)' : '0 0 35px rgba(244, 63, 94, 0.2)',
-            background: isWinner
+            border: isDraw ? '2px solid rgba(56, 189, 248, 0.45)' : isWinner ? '2px solid rgba(52, 211, 153, 0.4)' : '2px solid rgba(244, 63, 94, 0.4)',
+            boxShadow: isDraw ? '0 0 35px rgba(56, 189, 248, 0.2)' : isWinner ? '0 0 35px rgba(52, 211, 153, 0.2)' : '0 0 35px rgba(244, 63, 94, 0.2)',
+            background: isDraw
+              ? 'radial-gradient(circle at center, rgba(56, 189, 248, 0.12) 0%, rgba(15, 23, 42, 0.92) 75%)'
+              : isWinner
               ? 'radial-gradient(circle at center, rgba(52, 211, 153, 0.12) 0%, rgba(15, 23, 42, 0.92) 75%)'
               : 'radial-gradient(circle at center, rgba(244, 63, 94, 0.12) 0%, rgba(15, 23, 42, 0.92) 75%)',
             flexShrink: 0,
@@ -324,19 +349,23 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 gap: '5px',
                 padding: '2px 8px',
                 borderRadius: '999px',
-                backgroundColor: isWinner ? 'rgba(52, 211, 153, 0.2)' : 'rgba(244, 63, 94, 0.2)',
-                color: isWinner ? '#34d399' : '#f43f5e',
+                backgroundColor: isDraw ? 'rgba(56, 189, 248, 0.2)' : isWinner ? 'rgba(52, 211, 153, 0.2)' : 'rgba(244, 63, 94, 0.2)',
+                color: isDraw ? '#38bdf8' : isWinner ? '#34d399' : '#f43f5e',
                 fontSize: '0.68rem',
                 fontWeight: 900,
                 letterSpacing: '0.8px',
                 textTransform: 'uppercase'
               }}>
-                {isWinner ? <Trophy size={13} /> : <Flame size={13} />}
-                {isWinner ? 'RANKED VICTORY' : 'MATCH DEFEAT'}
+                {isWinner || isDraw ? <Trophy size={13} /> : <Flame size={13} />}
+                {isDraw
+                  ? 'MATCH DRAW'
+                  : isWinner
+                  ? (endReason === 'forfeit' ? 'WIN BY FORFEIT' : endReason === 'timeout' ? 'WIN ON TIME' : 'RANKED VICTORY')
+                  : (endReason === 'forfeit' ? 'FORFEIT DEFEAT' : endReason === 'timeout' ? 'TIME DEFEAT' : 'MATCH DEFEAT')}
               </div>
 
               <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
-                1v1 COMPETITIVE DUEL
+                {isBotMatch ? 'PRACTICE VS AI' : isRanked ? '1v1 COMPETITIVE DUEL' : 'PRIVATE CHALLENGE'}
               </div>
             </div>
 
@@ -354,10 +383,10 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 letterSpacing: '-0.5px',
                 margin: 0,
                 lineHeight: 1.1,
-                color: isWinner ? '#34d399' : '#f43f5e',
-                textShadow: isWinner ? '0 0 20px rgba(52, 211, 153, 0.5)' : '0 0 20px rgba(244, 63, 94, 0.5)'
+                color: isDraw ? '#38bdf8' : isWinner ? '#34d399' : '#f43f5e',
+                textShadow: isDraw ? '0 0 20px rgba(56, 189, 248, 0.5)' : isWinner ? '0 0 20px rgba(52, 211, 153, 0.5)' : '0 0 20px rgba(244, 63, 94, 0.5)'
               }}>
-                {isWinner ? 'VICTORY!' : 'DEFEATED'}
+                {isDraw ? 'DRAW!' : isWinner ? 'VICTORY!' : 'DEFEATED'}
               </h1>
 
               {/* Compact MMR Delta Box */}
@@ -499,7 +528,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
               {/* 4. FINAL HEALTH */}
               <CompactStatRow
                 label="FINAL HEALTH"
-                unit="%"
+                unit="HP"
                 val1={playerStats.finalHealth}
                 val2={opponentStats.finalHealth}
                 color1="#22c55e"

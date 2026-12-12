@@ -329,7 +329,7 @@ export async function sendFriendRequest(
       const { data } = await supabase.from('profiles').select('id, display_name').eq('id', query).maybeSingle();
       targetProfile = data;
     } else {
-      // Lookup by display_name or ID prefix
+      // Lookup by display_name (profiles.id is UUID, so never call .ilike('id', ...))
       const { data } = await supabase
         .from('profiles')
         .select('id, display_name')
@@ -338,16 +338,6 @@ export async function sendFriendRequest(
 
       if (data && data.length > 0) {
         targetProfile = data[0];
-      } else {
-        // Try searching if query is starting substring of an id
-        const { data: prefixData } = await supabase
-          .from('profiles')
-          .select('id, display_name')
-          .ilike('id', `${query}%`)
-          .limit(1);
-        if (prefixData && prefixData.length > 0) {
-          targetProfile = prefixData[0];
-        }
       }
     }
 
@@ -507,6 +497,8 @@ export function subscribeToIncomingChallenges(
 ): () => void {
   if (!supabase) return () => {};
 
+  const seenInviteIds = new Set<string>();
+
   // 1. Realtime postgres_changes subscription
   const channel = supabase
     .channel(`user_invites_${currentUserId}`)
@@ -521,6 +513,8 @@ export function subscribeToIncomingChallenges(
       async (payload) => {
         const row = payload.new;
         if (!row || row.status !== 'pending') return;
+        if (seenInviteIds.has(row.id)) return;
+        seenInviteIds.add(row.id);
 
         // Fetch sender display name
         let senderName = 'A Friend';
@@ -558,7 +552,6 @@ export function subscribeToIncomingChallenges(
     .subscribe();
 
   // 2. Fallback polling every 4 seconds to guarantee delivery across network drops
-  const seenInviteIds = new Set<string>();
   const pollInterval = setInterval(async () => {
     try {
       const nowIso = new Date().toISOString();

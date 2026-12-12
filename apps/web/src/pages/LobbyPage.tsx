@@ -13,15 +13,11 @@ import { RankBadge, getRankTier } from '../components/ranked/RankBadge';
 import { CHARACTER_PORTRAITS } from '../assets/characters';
 import { ARENA_BACKGROUNDS } from '../assets/arenas';
 import { FriendsColumn } from '../components/friends/FriendsColumn';
-import { IncomingChallengeModal } from '../components/friends/IncomingChallengeModal';
 import {
   FriendItem,
   ChallengeInvite,
   subscribeToLobbyPresence,
-  subscribeToIncomingChallenges,
-  sendChallengeInvite,
-  respondToChallengeInvite,
-  sendBrowserNotification
+  sendChallengeInvite
 } from '../lib/friends';
 import { isNativeApp } from '../lib/isNativeApp';
 import { MobileGameDashboard } from '../components/mobile/MobileGameDashboard';
@@ -31,6 +27,9 @@ interface LobbyPageProps {
   guest: GuestProfile;
   userProfile?: UserProfile | null;
   initialRoomCode?: string;
+  incomingChallenge?: ChallengeInvite | null;
+  onAcceptIncomingChallenge?: (invite: ChallengeInvite) => void;
+  onDeclineIncomingChallenge?: (invite: ChallengeInvite) => void;
   onMatchStart: (room: Room) => void;
   onBackToLanding: () => void;
   onOpenAuth?: (mode?: 'login' | 'register' | 'link_id') => void;
@@ -40,6 +39,9 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   guest,
   userProfile,
   initialRoomCode,
+  incomingChallenge = null,
+  onAcceptIncomingChallenge,
+  onDeclineIncomingChallenge,
   onMatchStart,
   onBackToLanding,
   onOpenAuth
@@ -76,7 +78,6 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
 
   // Friends & Real-time Challenge State
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
-  const [incomingChallenge, setIncomingChallenge] = useState<ChallengeInvite | null>(null);
   const [isChallengingFriend, setIsChallengingFriend] = useState<boolean>(false);
 
   useEffect(() => {
@@ -151,9 +152,15 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
     };
   }, []);
 
-  // Auto join challenge room if URL parameter present
+  // Auto join challenge room if URL parameter or accepted invite present
   useEffect(() => {
-    if (initialRoomCode && !room) {
+    if (initialRoomCode && (!room || (room.id || (room as any).roomId) !== initialRoomCode)) {
+      if (room) {
+        try {
+          room.leave();
+        } catch (_e) {}
+        setRoom(null);
+      }
       handleJoinChallenge(initialRoomCode);
     }
   }, [initialRoomCode]);
@@ -166,33 +173,6 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
     });
     return () => unsub();
   }, [activeUser.id, activeUser.displayName]);
-
-  // Subscribe to Incoming Real-Time Challenges
-  useEffect(() => {
-    if (!activeUser?.id) return;
-    const unsub = subscribeToIncomingChallenges(activeUser.id, (invite) => {
-      if (mode !== 'select') return;
-
-      soundManager.playChallengeAlert();
-
-      if (typeof document !== 'undefined' && document.hidden) {
-        sendBrowserNotification(
-          `⚔️ Duel Challenge from ${invite.senderName}!`,
-          {
-            body: `${invite.senderName} has challenged you to a 1v1 duel in KeyFury! Click to join.`,
-            tag: `challenge-${invite.id}`
-          },
-          () => {
-            handleAcceptIncomingChallenge(invite);
-          }
-        );
-      }
-
-      setIncomingChallenge(invite);
-    });
-
-    return () => unsub();
-  }, [activeUser.id, mode]);
 
   // Dynamic tolerance calculations per R3 requirements
   const mmrTolerance = Math.min(1000, 100 + Math.floor(queueElapsed / 3) * 50);
@@ -335,7 +315,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
     try {
       const rm = await createChallengeRoom(activeUser.id, activeUser.displayName, activeUser.mmr, charId, arenaId, challengeDuration);
       setServerWarming(false);
-      setRoomCode(rm.id);
+      const createdRoomId = rm.id || (rm as any).roomId;
+      setRoomCode(createdRoomId);
       attachRoomListeners(rm);
     } catch (_err: any) {
       setServerWarming(false);
@@ -375,7 +356,22 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   };
 
   const handleJoinChallenge = async (codeToJoin?: string) => {
-    const cleanCode = (codeToJoin || inputCode).trim();
+    let rawCode = (codeToJoin || inputCode).trim();
+    if (rawCode.includes('?')) {
+      try {
+        const parsed = new URL(rawCode.startsWith('http') ? rawCode : `https://keyfury.in/${rawCode.replace(/^\/+/, '')}`);
+        const roomParam = parsed.searchParams.get('room');
+        if (roomParam) {
+          rawCode = roomParam.trim();
+        }
+      } catch (_e) {
+        const match = rawCode.match(/[?&]room=([^&#]+)/i);
+        if (match?.[1]) {
+          rawCode = decodeURIComponent(match[1]).trim();
+        }
+      }
+    }
+    const cleanCode = rawCode;
     if (!cleanCode) {
       setErrorMsg('Please enter a valid 6-character room code.');
       return;
@@ -403,19 +399,6 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
     }
   };
 
-  const handleAcceptIncomingChallenge = async (invite: ChallengeInvite) => {
-    soundManager.playClick();
-    setIncomingChallenge(null);
-    await respondToChallengeInvite(invite.id, 'accepted');
-    handleJoinChallenge(invite.roomCode);
-  };
-
-  const handleDeclineIncomingChallenge = async (invite: ChallengeInvite) => {
-    soundManager.playClick();
-    setIncomingChallenge(null);
-    await respondToChallengeInvite(invite.id, 'declined');
-  };
-
   const handleDirectChallengeFriend = async (friend: FriendItem) => {
     soundManager.playClick();
     setIsChallengingFriend(true);
@@ -435,21 +418,27 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
         challengeDuration
       );
       setServerWarming(false);
-      setRoomCode(rm.id);
+      const createdRoomId = rm.id || (rm as any).roomId;
+      setRoomCode(createdRoomId);
       attachRoomListeners(rm);
 
       // Send live challenge invite to friend in Supabase
-      await sendChallengeInvite({
+      const inviteRes = await sendChallengeInvite({
         senderId: activeUser.id,
         senderName: activeUser.displayName,
         receiverId: friend.id,
-        roomCode: rm.id,
+        roomCode: createdRoomId,
         arenaId: selectedArena,
         characterId: selectedCharacter,
         matchDuration: challengeDuration
       });
+      if (!inviteRes.success) {
+        setChallengedFriendName(null);
+        setErrorMsg(inviteRes.message || 'Failed to send challenge invite to friend.');
+      }
     } catch (_err) {
       setServerWarming(false);
+      setChallengedFriendName(null);
       setErrorMsg('Failed to challenge friend. Private room could not be created.');
       setMode('select');
     } finally {
@@ -463,7 +452,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
       (window as any).__colyseusRoom = rm;
     }
 
-    rm.onStateChange((state: any) => {
+    const syncRoomState = (state: any) => {
+      if (!state) return;
       if (
         state.status === 'countdown' ||
         state.status === 'in_progress' ||
@@ -492,7 +482,12 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
           }
         });
       }
-    });
+    };
+
+    rm.onStateChange(syncRoomState);
+    if (rm.state) {
+      syncRoomState(rm.state);
+    }
 
     rm.onMessage('server_event', (event: any) => {
       if (event?.type === 'match_start') {
@@ -535,9 +530,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   };
 
   const toggleReady = () => {
-    if (room) {
-      const newReady = !isReady;
-      setIsReady(newReady);
+    if (room && !isReady) {
+      setIsReady(true);
       room.send('ready', {});
     }
   };
@@ -592,8 +586,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
           onInitiateCreateChallenge={initiateCreateChallenge}
           onJoinChallenge={handleJoinChallenge}
           onDirectChallengeFriend={handleDirectChallengeFriend}
-          onAcceptIncomingChallenge={handleAcceptIncomingChallenge}
-          onDeclineIncomingChallenge={handleDeclineIncomingChallenge}
+          onAcceptIncomingChallenge={onAcceptIncomingChallenge || (() => {})}
+          onDeclineIncomingChallenge={onDeclineIncomingChallenge || (() => {})}
           mode={mode}
           room={room}
           roomCode={roomCode}
@@ -1719,13 +1713,6 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
         }
         isMapLocked={mode === 'challenge' && !isChallengeHost}
         mapCounts={mapCounts}
-      />
-
-      {/* Realtime Incoming Challenge Invite Modal */}
-      <IncomingChallengeModal
-        invite={incomingChallenge}
-        onAccept={handleAcceptIncomingChallenge}
-        onDecline={handleDeclineIncomingChallenge}
       />
     </div>
   );

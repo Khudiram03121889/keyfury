@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Room } from 'colyseus.js';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { ensureGuestSession, GuestProfile, UserProfile, getUserProfile } from './lib/supabase';
@@ -9,6 +9,14 @@ import { ProfileModal } from './components/profile/ProfileModal';
 import { LeaderboardModal } from './components/leaderboard/LeaderboardModal';
 import { isNativeApp } from './lib/isNativeApp';
 import { preloadSelectedAssets } from './lib/assetPreloader';
+import { IncomingChallengeModal } from './components/friends/IncomingChallengeModal';
+import {
+  ChallengeInvite,
+  subscribeToIncomingChallenges,
+  respondToChallengeInvite,
+  sendBrowserNotification
+} from './lib/friends';
+import { soundManager } from './audio/SoundManager';
 
 // Code-split heavy routes & 3D WebGL modules to ensure ultra-fast Landing Page FCP/LCP
 const LobbyPage = lazy(() => import('./pages/LobbyPage'));
@@ -92,6 +100,8 @@ export const App: React.FC = () => {
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [view, setView] = useState<'landing' | 'lobby' | 'match' | 'result'>(() => isNative ? 'lobby' : 'landing');
   const [room, setRoom] = useState<Room | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  roomRef.current = room;
   const [initialRoomCode, setInitialRoomCode] = useState<string | undefined>(undefined);
   const [matchResult, setMatchResult] = useState<any>(null);
 
@@ -100,6 +110,7 @@ export const App: React.FC = () => {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'link_id'>('login');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [leaderboardModalOpen, setLeaderboardModalOpen] = useState(false);
+  const [incomingChallenge, setIncomingChallenge] = useState<ChallengeInvite | null>(null);
 
   const openAuthWithMode = (mode: 'login' | 'register' | 'link_id') => {
     setAuthModalMode(mode);
@@ -179,6 +190,53 @@ export const App: React.FC = () => {
     const savedTheme = userProfile?.keycapTheme || localStorage.getItem('keyfury_theme') || 'cyberpunk';
     document.documentElement.dataset.theme = savedTheme;
   }, [userProfile?.keycapTheme]);
+
+  const activeUserId = (userProfile && !userProfile.isGuest ? userProfile : (userProfile || guest))?.id;
+
+  const handleAcceptIncomingChallenge = async (invite: ChallengeInvite) => {
+    soundManager.playClick();
+    setIncomingChallenge(null);
+    await respondToChallengeInvite(invite.id, 'accepted');
+    if (roomRef.current) {
+      try {
+        roomRef.current.leave();
+      } catch (_e) {}
+      setRoom(null);
+    }
+    setInitialRoomCode(invite.roomCode);
+    setView('lobby');
+  };
+
+  const handleDeclineIncomingChallenge = async (invite: ChallengeInvite) => {
+    soundManager.playClick();
+    setIncomingChallenge(null);
+    await respondToChallengeInvite(invite.id, 'declined');
+  };
+
+  // Global real-time challenge invite subscription across all views
+  useEffect(() => {
+    if (!activeUserId) return;
+    const unsub = subscribeToIncomingChallenges(activeUserId, (invite) => {
+      soundManager.playChallengeAlert();
+
+      if (typeof document !== 'undefined' && document.hidden) {
+        sendBrowserNotification(
+          `⚔️ Duel Challenge from ${invite.senderName}!`,
+          {
+            body: `${invite.senderName} has challenged you to a 1v1 duel in KeyFury! Click to join.`,
+            tag: `challenge-${invite.id}`
+          },
+          () => {
+            handleAcceptIncomingChallenge(invite);
+          }
+        );
+      }
+
+      setIncomingChallenge(invite);
+    });
+
+    return () => unsub();
+  }, [activeUserId]);
 
   const handleSplashComplete = () => {
     try {
@@ -265,7 +323,7 @@ export const App: React.FC = () => {
     <div
       className="app-container"
       style={
-        isNative
+        isNative && view !== 'result'
           ? { height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' }
           : view === 'match'
           ? { height: '100vh', overflow: 'hidden' }
@@ -286,8 +344,8 @@ export const App: React.FC = () => {
       {/* Main View Content */}
       <div style={{
         flex: 1,
-        height: isNative ? '100dvh' : view === 'match' ? '100vh' : (view === 'result' ? 'calc(100vh - 78px)' : undefined),
-        overflow: (isNative || view === 'match' || view === 'result') ? 'hidden' : undefined
+        height: (isNative && view !== 'result') ? '100dvh' : view === 'match' ? '100vh' : undefined,
+        overflow: ((isNative && view !== 'result') || view === 'match') ? 'hidden' : undefined
       }}>
         <Suspense fallback={<PageLoadingFallback />}>
           {view === 'landing' && (
@@ -299,6 +357,9 @@ export const App: React.FC = () => {
               guest={guest}
               userProfile={userProfile}
               initialRoomCode={initialRoomCode}
+              incomingChallenge={incomingChallenge}
+              onAcceptIncomingChallenge={handleAcceptIncomingChallenge}
+              onDeclineIncomingChallenge={handleDeclineIncomingChallenge}
               onMatchStart={handleMatchStart}
               onBackToLanding={handleBackToLanding}
               onOpenAuth={(mode) => openAuthWithMode(mode || 'register')}
@@ -350,6 +411,14 @@ export const App: React.FC = () => {
         currentUserProfile={userProfile}
         onOpenAuth={(mode) => openAuthWithMode(mode || 'register')}
       />
+
+      {(!isNative || view !== 'lobby') && (
+        <IncomingChallengeModal
+          invite={incomingChallenge}
+          onAccept={handleAcceptIncomingChallenge}
+          onDecline={handleDeclineIncomingChallenge}
+        />
+      )}
     </div>
   );
 };

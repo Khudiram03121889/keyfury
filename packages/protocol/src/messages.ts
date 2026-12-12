@@ -111,6 +111,17 @@ export type ServerEvent =
   | { type: 'options_updated'; botDifficulty: 'novice' | 'fighter' | 'pro' | 'adaptive' };
 
 export type RankTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond' | 'Master' | 'Grandmaster';
+export type RankDivision = 'I' | 'II' | 'III';
+
+export const RANK_TIERS: readonly RankTier[] = [
+  'Bronze',
+  'Silver',
+  'Gold',
+  'Platinum',
+  'Diamond',
+  'Master',
+  'Grandmaster'
+] as const;
 
 export interface AuthPayload {
   token?: string;

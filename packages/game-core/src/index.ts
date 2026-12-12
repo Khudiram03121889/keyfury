@@ -2,6 +2,7 @@ export * from './deck.js';
 export * from './combat.js';
 export * from './anticheat.js';
 export * from './achievements.js';
+export * from './ranking.js';
 export * from './physics/IKSystem.js';
 export * from './physics/RagdollSystem.js';
 export * from './combat/MoveSetManager.js';

@@ -21,10 +21,13 @@ import {
   isValidArenaId,
   createAntiCheatSessionState,
   evaluateKeystrokeAntiCheat,
+  calculateElo,
+  isPlacementMatch,
+  PLACEMENT_MATCH_COUNT,
   type AntiCheatSessionState,
   type ArenaId
 } from '@keyfury/game-core';
-import { ClientMessageSchema, ServerEvent, EloResult } from '@keyfury/protocol';
+import { ClientMessageSchema, ServerEvent } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
 import { supabaseServer, persistMatchResult, fetchAuthoritativeProfile } from '../services/supabase.js';
 
@@ -48,6 +51,7 @@ export class PlayerState extends Schema {
   @type('number') matchesPlayed: number = 0;
   @type('string') characterId: string = DEFAULT_CHARACTER_ID;
   @type('boolean') introReady: boolean = false;
+  @type('boolean') isGuest: boolean = false;
 }
 
 export class CombatRoomState extends Schema {
@@ -77,36 +81,7 @@ function generateRoomCode(): string {
   return code;
 }
 
-export function calculateElo(
-  ratingA: number,
-  ratingB: number,
-  scoreA: number,
-  isPlacement: boolean = false
-): EloResult & { deltaA: number; deltaB: number; newRatingA: number; newRatingB: number } {
-  const kFactor = isPlacement ? 64 : 32;
-  const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
-  const expectedB = 1 / (1 + Math.pow(10, (ratingA - ratingB) / 400));
-
-  const scoreB = 1 - scoreA;
-  const deltaA = Math.round(kFactor * (scoreA - expectedA));
-  const deltaB = Math.round(kFactor * (scoreB - expectedB));
-
-  const newRatingA = Math.max(0, ratingA + deltaA);
-  const newRatingB = Math.max(0, ratingB + deltaB);
-
-  const isAWinner = scoreA >= 0.5;
-  return {
-    deltaA,
-    deltaB,
-    newRatingA,
-    newRatingB,
-    winnerRating: isAWinner ? newRatingA : newRatingB,
-    loserRating: isAWinner ? newRatingB : newRatingA,
-    winnerDelta: isAWinner ? deltaA : deltaB,
-    loserDelta: isAWinner ? deltaB : deltaA,
-    kFactor
-  };
-}
+export { calculateElo, PLACEMENT_MATCH_COUNT };
 
 export class CombatRoom extends Room<CombatRoomState> {
   maxClients = 2;
@@ -129,6 +104,7 @@ export class CombatRoom extends Room<CombatRoomState> {
   private integrityStatus: 'normal' | 'flagged' | 'forfeit' = 'normal';
   private hasBotOpponent: boolean = false;
   private botDifficulty: BotDifficulty = 'adaptive';
+  private playerJoinedAt = new Map<string, string>();
 
   async onAuth(_client: Client, options: any, request?: http.IncomingMessage) {
     const authHeader = request?.headers?.['authorization'];
@@ -142,10 +118,15 @@ export class CombatRoom extends Room<CombatRoomState> {
           throw new Error('Unauthorized: Invalid JWT token');
         }
         const profile = await fetchAuthoritativeProfile(data.user.id);
-        return { user: data.user, userId: data.user.id, profile };
+        return {
+          user: data.user,
+          userId: data.user.id,
+          profile,
+          isGuest: Boolean((data.user as any).is_anonymous)
+        };
       }
     }
-    return true;
+    return { isGuest: true };
   }
 
   onCreate(options: { isChallenge?: boolean; withBot?: boolean; botDifficulty?: BotDifficulty; arenaId?: string; matchDuration?: number }) {
@@ -332,6 +313,7 @@ export class CombatRoom extends Room<CombatRoomState> {
 
     const authUserId = (client.auth as any)?.userId;
     const authProfile = (client.auth as any)?.profile as { displayName?: string; mmr: number; matchesPlayed: number } | undefined;
+    const isGuest = authUserId ? Boolean((client.auth as any)?.isGuest) : true;
     // Security Fix: Only use profileId & MMR from authenticated JWT session; fallback to guest defaults for unauthenticated connections
     const profileId = authUserId || `guest-${client.sessionId}`;
 
@@ -384,8 +366,10 @@ export class CombatRoom extends Room<CombatRoomState> {
     player.level = level;
     player.matchesPlayed = matchesPlayed;
     player.characterId = characterId;
+    player.isGuest = isGuest;
 
     this.state.players.set(client.sessionId, player);
+    this.playerJoinedAt.set(client.sessionId, new Date().toISOString());
     this.combatStates.set(client.sessionId, createInitialPlayerCombatState(client.sessionId));
     this.antiCheat.set(client.sessionId, createAntiCheatSessionState());
 
@@ -455,6 +439,7 @@ export class CombatRoom extends Room<CombatRoomState> {
       }
       this.state.players.delete(client.sessionId);
       this.combatStates.delete(client.sessionId);
+      this.playerJoinedAt.delete(client.sessionId);
       this.state.status = 'waiting';
 
       this.state.players.forEach((p) => {
@@ -514,6 +499,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     this.rematchVotes.clear();
     this.introReadyPlayers.clear();
     this.combatStates.clear();
+    this.playerJoinedAt.clear();
     console.log(`[CombatRoom] Room disposed: ${this.roomId}`);
   }
 
@@ -1029,17 +1015,27 @@ export class CombatRoom extends Room<CombatRoomState> {
   private resolveTimeUp() {
     if (this.matchEnded) return;
 
-    let highestHealth = -1;
-    let winnerId: string | undefined = undefined;
-
-    this.combatStates.forEach((cs, sId) => {
-      if (cs.health > highestHealth) {
-        highestHealth = cs.health;
-        winnerId = sId;
-      } else if (cs.health === highestHealth) {
-        winnerId = undefined;
-      }
+    const players: Array<{ sessionId: string; health: number; acceptedWpm: number }> = [];
+    this.state.players.forEach((p, sId) => {
+      const cs = this.combatStates.get(sId);
+      players.push({
+        sessionId: sId,
+        health: cs ? cs.health : p.health,
+        acceptedWpm: p.acceptedWpm
+      });
     });
+
+    if (players.length < 2) {
+      this.endMatch(players[0]?.sessionId, 'time');
+      return;
+    }
+
+    const [p1, p2] = players;
+    let winnerId: string | undefined;
+    if (p1.health > p2.health) winnerId = p1.sessionId;
+    else if (p2.health > p1.health) winnerId = p2.sessionId;
+    else if (p1.acceptedWpm > p2.acceptedWpm) winnerId = p1.sessionId;
+    else if (p2.acceptedWpm > p1.acceptedWpm) winnerId = p2.sessionId;
 
     this.endMatch(winnerId, 'time');
   }
@@ -1073,7 +1069,7 @@ export class CombatRoom extends Room<CombatRoomState> {
 
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
     const hasUnverifiedOrBot = playersList.some(
-      (p) => !p.state.profileId || p.state.profileId.startsWith('guest-') || p.state.profileId.startsWith('bot-')
+      (p) => p.state.isGuest || !p.state.profileId || p.state.profileId.startsWith('guest-') || p.state.profileId.startsWith('bot-')
     );
     const isRankedMatch =
       !this.hasBotOpponent &&
@@ -1093,7 +1089,7 @@ export class CombatRoom extends Room<CombatRoomState> {
         score1 = 0.0;
       }
 
-      const isPlacement = p1.state.matchesPlayed < 10 || p2.state.matchesPlayed < 10;
+      const isPlacement = isPlacementMatch(p1.state.matchesPlayed) || isPlacementMatch(p2.state.matchesPlayed);
       const elo = calculateElo(p1.state.mmr, p2.state.mmr, score1, isPlacement);
 
       mmrDeltas[p1.sessionId] = { delta: elo.deltaA, newMmr: elo.newRatingA };
@@ -1113,25 +1109,31 @@ export class CombatRoom extends Room<CombatRoomState> {
       const eloInfo = mmrDeltas[sId] || { delta: 0, newMmr: p.mmr };
       p.mmr = eloInfo.newMmr;
 
-      playersPayload.push({
-        profile_id: p.profileId,
-        side: p.side,
-        joined_at: new Date().toISOString(),
-        final_health: p.health,
-        accepted_wpm: p.acceptedWpm,
-        accuracy: p.accuracy,
-        highest_combo: p.highestCombo,
-        words_completed: p.wordsCompleted,
-        result: isDraw ? 'draw' : isWinner ? 'win' : 'loss',
-        mmr_delta: eloInfo.delta,
-        new_mmr: eloInfo.newMmr
-      });
+      if (!p.isGuest && p.profileId && !p.profileId.startsWith('guest-') && !p.profileId.startsWith('bot-')) {
+        playersPayload.push({
+          profile_id: p.profileId,
+          side: p.side,
+          joined_at: this.playerJoinedAt.get(sId) || new Date(this.matchStartedAt || Date.now()).toISOString(),
+          final_health: p.health,
+          accepted_wpm: p.acceptedWpm,
+          accuracy: p.accuracy,
+          highest_combo: p.highestCombo,
+          words_completed: p.wordsCompleted,
+          result: isDraw ? 'draw' : isWinner ? 'win' : 'loss',
+          mmr_delta: eloInfo.delta,
+          new_mmr: eloInfo.newMmr
+        });
+      }
     });
 
     // Update room status to completed after player MMR values have been updated in state
     this.state.status = reason === 'forfeit' ? 'forfeit' : 'completed';
 
-    const winnerProfileId = winnerSessionId ? this.state.players.get(winnerSessionId)?.profileId : undefined;
+    const winnerPlayer = winnerSessionId ? this.state.players.get(winnerSessionId) : undefined;
+    const winnerProfileId =
+      winnerPlayer && !winnerPlayer.isGuest && winnerPlayer.profileId && !winnerPlayer.profileId.startsWith('guest-') && !winnerPlayer.profileId.startsWith('bot-')
+        ? winnerPlayer.profileId
+        : undefined;
 
     persistMatchResult({
       match: {
@@ -1223,6 +1225,7 @@ export class CombatRoom extends Room<CombatRoomState> {
       this.introReadyPlayers.clear();
 
       this.state.players.forEach((p, sId) => {
+        p.matchesPlayed = (p.matchesPlayed || 0) + 1;
         p.ready = true;
         p.introReady = false;
         p.health = MATCH_RULES.STARTING_HEALTH;
