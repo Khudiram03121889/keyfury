@@ -112,7 +112,11 @@ export const ResultPage: React.FC<ResultPageProps> = ({
   }
 
   const playerStats: MatchPlayerStats = {
-    displayName: userProfile?.displayName || guest.displayName,
+    displayName:
+      (userProfile?.displayName && userProfile.displayName !== 'undefined' ? userProfile.displayName : null) ||
+      (guest.displayName && guest.displayName !== 'undefined' ? guest.displayName : null) ||
+      (myRawStats?.displayName && myRawStats.displayName !== 'undefined' ? myRawStats.displayName : null) ||
+      'Warrior',
     avatarUrl: userProfile?.avatarUrl || guest.avatarUrl,
     wpm: myRawStats?.acceptedWpm ?? myRawStats?.accepted_wpm ?? 0,
     accuracy: myRawStats?.accuracy ?? 0,

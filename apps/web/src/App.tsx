@@ -93,6 +93,16 @@ const PageLoadingFallback: React.FC = () => (
 
 export const App: React.FC = () => {
   const isNative = isNativeApp();
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   const [showSplash, setShowSplash] = useState<boolean>(() => !shouldBypassSplashScreen());
   const [guest, setGuest] = useState<GuestProfile | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -330,8 +340,8 @@ export const App: React.FC = () => {
           : (view === 'result' ? { minHeight: '100vh', overflowY: 'auto' } : undefined)
       }
     >
-      {/* Top Navbar: Hide in native APK since mobile dashboard has its own HUD */}
-      {view !== 'match' && !isNative && (
+      {/* Top Navbar: Hide in native APK or mobile lobby since mobile dashboard has its own HUD */}
+      {view !== 'match' && !isNative && !(isMobileViewport && view === 'lobby') && (
         <Navbar
           userProfile={userProfile}
           onOpenLeaderboard={() => setLeaderboardModalOpen(true)}

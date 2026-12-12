@@ -22,7 +22,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="glass-panel navbar-header">
       {/* Brand / Logo */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }} onClick={() => window.location.href = '/'}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flexShrink: 0 }} onClick={() => window.location.href = '/'}>
         <img
           src="/logo.jpg"
           alt="KeyFury Logo"
@@ -49,9 +49,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Action Navigation Buttons & Profile Info */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      <div className="navbar-actions-group" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
         {/* Social Links */}
-        <div className="nav-social-group" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '2px' }}>
+        <div className="nav-social-group" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '2px', flexShrink: 0 }}>
           <a
             href="https://www.youtube.com/@keyfurytype"
             target="_blank"
@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             aria-label="KeyFury YouTube Channel"
             className="btn-secondary"
             style={{
-              padding: '8px',
+              padding: '7px',
               borderRadius: '10px',
               display: 'flex',
               alignItems: 'center',
@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               color: '#ef4444'
             }}
           >
-            <Youtube size={18} />
+            <Youtube size={17} />
           </a>
           <a
             href="https://www.instagram.com/keyfury.in"
@@ -78,7 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             aria-label="KeyFury Instagram Profile"
             className="btn-secondary"
             style={{
-              padding: '8px',
+              padding: '7px',
               borderRadius: '10px',
               display: 'flex',
               alignItems: 'center',
@@ -86,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               color: '#ec4899'
             }}
           >
-            <Instagram size={18} />
+            <Instagram size={17} />
           </a>
         </div>
 
@@ -95,23 +95,25 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={onQueueRankedMatch}
           className="btn-primary"
           style={{
-            padding: '8px 14px',
-            fontSize: '0.85rem',
+            padding: '7px 12px',
+            fontSize: '0.82rem',
             borderRadius: '10px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
             background: 'linear-gradient(135deg, #ec4899 0%, #7c3aed 100%)',
             boxShadow: '0 0 15px rgba(236, 72, 153, 0.4)'
           }}
         >
-          <RankedIcon size={16} /> <span className="nav-btn-text">Ranked Match</span>
+          <RankedIcon size={15} /> <span className="nav-btn-text">Ranked Match</span>
         </button>
 
         {/* Global Leaderboard Button */}
         <button
           onClick={onOpenLeaderboard}
           className="btn-secondary"
-          style={{ padding: '8px 12px', fontSize: '0.85rem', borderRadius: '10px' }}
+          style={{ padding: '7px 10px', fontSize: '0.82rem', borderRadius: '10px', whiteSpace: 'nowrap', flexShrink: 0 }}
         >
-          <Trophy size={16} color="var(--accent-amber)" /> <span className="nav-btn-text">Leaderboard</span>
+          <Trophy size={15} color="var(--accent-amber)" /> <span className="nav-btn-text">Leaderboard</span>
         </button>
 
         {/* Profile Card & Explicit Auth Buttons */}
@@ -150,7 +152,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   border: '1px solid var(--accent-cyan)'
                 }}
               />
-              <span className="nav-btn-text" style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <span className="nav-btn-text" style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {userProfile.displayName}
               </span>
               <span
@@ -171,7 +173,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
             {userProfile && (
               <div
                 onClick={onOpenProfile}
@@ -179,15 +181,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
+                  gap: '6px',
                   backgroundColor: 'var(--pill-bg)',
                   border: '1px solid var(--border-card)',
                   boxShadow: '0 4px 14px var(--card-shadow)',
                   borderRadius: '10px',
-                  padding: '5px 10px',
+                  padding: '5px 8px',
                   cursor: 'pointer',
-                  fontSize: '0.82rem',
-                  color: 'var(--text-muted)'
+                  fontSize: '0.8rem',
+                  color: 'var(--text-muted)',
+                  whiteSpace: 'nowrap'
                 }}
               >
                 <RankBadge
@@ -196,7 +199,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   size="sm"
                   showRating
                 />
-                <span className="nav-btn-text" style={{ color: 'var(--text-main)', fontWeight: 800 }}>
+                <span className="nav-btn-text" style={{ color: 'var(--text-main)', fontWeight: 800, maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {userProfile.displayName}
                 </span>
                 <span
@@ -219,14 +222,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={() => onOpenAuth('login')}
               className="btn-secondary"
-              style={{ padding: '8px 12px', fontSize: '0.85rem', borderRadius: '10px' }}
+              style={{ padding: '7px 10px', fontSize: '0.82rem', borderRadius: '10px', whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               <LogIn size={15} /> <span className="nav-btn-text">Sign In</span>
             </button>
             <button
               onClick={() => onOpenAuth('register')}
               className="btn-primary"
-              style={{ padding: '8px 12px', fontSize: '0.85rem', borderRadius: '10px', backgroundColor: '#38bdf8' }}
+              style={{ padding: '7px 10px', fontSize: '0.82rem', borderRadius: '10px', backgroundColor: '#38bdf8', whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               <Sparkles size={15} /> <span className="nav-btn-text">Sign Up</span>
             </button>

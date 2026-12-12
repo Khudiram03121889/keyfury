@@ -59,6 +59,14 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
   onAcceptRematch,
   onDeclineRematch
 }) => {
+  const safePlayerName =
+    (playerStats.displayName && playerStats.displayName !== 'undefined' ? playerStats.displayName : null) ||
+    (userProfile?.displayName && userProfile.displayName !== 'undefined' ? userProfile.displayName : null) ||
+    'Warrior';
+  const safeOpponentName =
+    (opponentStats.displayName && opponentStats.displayName !== 'undefined' ? opponentStats.displayName : null) ||
+    'Opponent Warrior';
+
   const mmrDelta = playerStats.mmrDelta ?? 0;
   const startingMmr = Math.max(0, (userProfile?.mmr ?? 1000));
   const finalMmr = playerStats.newMmr !== undefined
@@ -176,8 +184,8 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
     const warriorId = formatWarriorId(userProfile?.id || (typeof localStorage !== 'undefined' ? localStorage.getItem('keyfury_guest_id') : ''));
     const statText = [
       `⚔️ KEYFURY TYPING DUEL (keyfury.in) ⚔️`,
-      `🏆 ${isDraw ? 'DRAW' : isWinner ? 'VICTORY' : 'DEFEAT'} vs ${opponentStats.displayName}`,
-      `👤 Warrior: ${playerStats.displayName} (ID: ${warriorId})`,
+      `🏆 ${isDraw ? 'DRAW' : isWinner ? 'VICTORY' : 'DEFEAT'} vs ${safeOpponentName}`,
+      `👤 Warrior: ${safePlayerName} (ID: ${warriorId})`,
       `⚡ Speed: ${playerStats.wpm} WPM | Acc: ${playerStats.accuracy}%`,
       `💥 Max Combo: ${playerStats.maxCombo}x | Health: ${playerStats.finalHealth} HP`,
       `🎯 Rank: ${getRankTier(finalMmr)} (${finalMmr} MMR)`,
@@ -206,12 +214,12 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
     setIsDownloading(true);
     try {
       await downloadMatchCard({
-        playerName: playerStats.displayName,
+        playerName: safePlayerName,
         playerAvatarUrl: playerStats.avatarUrl,
         playerTier: getRankTier(finalMmr),
         playerMmr: finalMmr,
         mmrDelta: mmrDelta,
-        opponentName: opponentStats.displayName,
+        opponentName: safeOpponentName,
         opponentAvatarUrl: opponentStats.avatarUrl,
         isWinner,
         wpm: playerStats.wpm,
@@ -469,7 +477,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                   alt="You"
                   style={{ width: '24px', height: '24px', borderRadius: '5px', border: '1px solid #38bdf8', flexShrink: 0 }}
                 />
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{playerStats.displayName} (YOU)</span>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{safePlayerName} (YOU)</span>
               </div>
 
               <div style={{
@@ -484,7 +492,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
               </div>
 
               <div style={{ textAlign: 'right', fontWeight: 800, fontSize: isMobile ? '0.86rem' : '0.82rem', color: '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', overflow: 'hidden' }}>
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{opponentStats.displayName}</span>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{safeOpponentName}</span>
                 <img
                   src={opponentStats.avatarUrl || 'https://api.dicebear.com/7.x/bottts/svg?seed=Opponent'}
                   alt="Opponent"

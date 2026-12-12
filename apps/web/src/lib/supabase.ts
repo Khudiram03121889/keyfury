@@ -20,6 +20,14 @@ export const supabase: SupabaseClient | null =
 
 export const SELECTED_CHARACTER_KEY = 'keyfury_selected_character';
 export const SELECTED_ARENA_KEY = 'keyfury_selected_arena';
+export const ANON_AUTH_DISABLED_KEY = 'keyfury_anon_auth_disabled';
+
+export function sanitizeDisplayName(name?: string | null, fallback = ''): string {
+  if (typeof name !== 'string') return fallback;
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === 'undefined' || trimmed === 'null') return fallback;
+  return trimmed;
+}
 
 export function getSavedSelectedCharacter(): CharacterId {
   if (typeof localStorage === 'undefined') return DEFAULT_CHARACTER_ID;
@@ -259,7 +267,7 @@ export async function migrateGuestDataToProfile(
 
 export async function ensureGuestSession(): Promise<GuestProfile> {
   const localId = localStorage.getItem('keyfury_guest_id');
-  const localName = localStorage.getItem('keyfury_guest_name');
+  const localName = sanitizeDisplayName(localStorage.getItem('keyfury_guest_name'), '');
   const localTheme = localStorage.getItem('keyfury_theme') || 'cyberpunk';
   const localAvatar = localStorage.getItem('keyfury_avatar') || '';
   const savedCharacter = getSavedSelectedCharacter();
@@ -277,75 +285,99 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
         }
         const profile = await getUserProfile(session.user.id);
         if (profile) {
+          const safeName = sanitizeDisplayName(profile.displayName, localName || 'Warrior');
+          profile.displayName = safeName;
           if (isAnon || profile.isGuest) {
             localStorage.setItem('keyfury_pending_guest_id', profile.id);
           }
           localStorage.setItem('keyfury_guest_id', profile.id);
-          localStorage.setItem('keyfury_guest_name', profile.displayName);
+          localStorage.setItem('keyfury_guest_name', safeName);
           return profile;
         }
       }
 
-      const { data: authData } = await supabase.auth.signInAnonymously();
-      if (authData?.session?.user) {
-        const generatedName = localName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
-        const g: GuestProfile = {
-          id: authData.session.user.id,
-          displayName: generatedName,
-          keycapTheme: localTheme,
-          avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${generatedName}`,
-          selectedCharacter: savedCharacter,
-          characterId: savedCharacter,
-          mmr: 1000,
-          rankTier: 'Bronze',
-          rankDivision: 'I',
-          isGuest: true
-        };
-        localStorage.setItem('keyfury_guest_id', g.id);
-        localStorage.setItem('keyfury_pending_guest_id', g.id);
-        localStorage.setItem('keyfury_guest_name', g.displayName);
+      if (localStorage.getItem(ANON_AUTH_DISABLED_KEY) !== '1') {
+        const { data: authData, error: anonError } = await supabase.auth.signInAnonymously();
+        if (anonError) {
+          const errCode = (anonError as any)?.code;
+          const errStatus = (anonError as any)?.status;
+          if (
+            errStatus === 422 ||
+            errCode === 'anonymous_provider_disabled' ||
+            /anonymous/i.test(anonError.message || '')
+          ) {
+            localStorage.setItem(ANON_AUTH_DISABLED_KEY, '1');
+          }
+        } else if (authData?.session?.user) {
+          const generatedName = localName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
+          const g: GuestProfile = {
+            id: authData.session.user.id,
+            displayName: generatedName,
+            keycapTheme: localTheme,
+            avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${generatedName}`,
+            selectedCharacter: savedCharacter,
+            characterId: savedCharacter,
+            mmr: 1000,
+            rankTier: 'Bronze',
+            rankDivision: 'I',
+            isGuest: true
+          };
+          localStorage.setItem('keyfury_guest_id', g.id);
+          localStorage.setItem('keyfury_pending_guest_id', g.id);
+          localStorage.setItem('keyfury_guest_name', g.displayName);
 
-        // Attempt creating profile in DB
-        await supabase.from('profiles').upsert([{
-          id: g.id,
-          display_name: g.displayName,
-          avatar_url: g.avatarUrl,
-          keycap_theme: g.keycapTheme || 'cyberpunk',
-          mmr: 1000,
-          rank_tier: 'Bronze',
-          rank_division: 'I'
-        }]);
+          // Attempt creating profile in DB
+          await supabase.from('profiles').upsert([{
+            id: g.id,
+            display_name: g.displayName,
+            avatar_url: g.avatarUrl,
+            keycap_theme: g.keycapTheme || 'cyberpunk',
+            mmr: 1000,
+            rank_tier: 'Bronze',
+            rank_division: 'I'
+          }]);
 
-        return g;
+          return g;
+        }
       }
     } catch (err) {
       console.warn('[Supabase] Anonymous session setup warning:', err);
     }
   }
 
-  if (localId && localName) {
+  if (localId) {
+    const resolvedName = localName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
+    localStorage.setItem('keyfury_guest_name', resolvedName);
+
     const savedProfile = localStorage.getItem(`keyfury_profile_${localId}`);
-    let savedMmr = 1000;
+    let parsedProfile: any = null;
     if (savedProfile) {
       try {
-        const parsed = JSON.parse(savedProfile);
-        if (typeof parsed?.mmr === 'number') savedMmr = parsed.mmr;
+        parsedProfile = JSON.parse(savedProfile);
       } catch (_e) {}
-    } else {
-      const gMmr = localStorage.getItem('keyfury_guest_mmr');
-      if (gMmr) savedMmr = parseInt(gMmr, 10) || 1000;
     }
+
+    const gMmr = localStorage.getItem('keyfury_guest_mmr');
+    const savedMmr = typeof parsedProfile?.mmr === 'number'
+      ? parsedProfile.mmr
+      : (gMmr ? parseInt(gMmr, 10) || 1000 : 1000);
 
     return {
       id: localId,
-      displayName: localName,
-      keycapTheme: localTheme,
-      avatarUrl: localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${localName}`,
+      displayName: sanitizeDisplayName(parsedProfile?.displayName, resolvedName),
+      keycapTheme: parsedProfile?.keycapTheme || localTheme,
+      avatarUrl: parsedProfile?.avatarUrl || localAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${resolvedName}`,
       selectedCharacter: savedCharacter,
       characterId: savedCharacter,
       mmr: savedMmr,
       rankTier: getRankTier(savedMmr),
-      rankDivision: 'I',
+      rankDivision: parsedProfile?.rankDivision || 'I',
+      wins: parsedProfile?.wins ?? 0,
+      losses: parsedProfile?.losses ?? 0,
+      matchesPlayed: parsedProfile?.matchesPlayed ?? 0,
+      avgWpm: parsedProfile?.avgWpm ?? 0,
+      peakWpm: parsedProfile?.peakWpm ?? 0,
+      accuracy: parsedProfile?.accuracy ?? 0,
       isGuest: true
     };
   }
@@ -736,61 +768,64 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
 
   if (supabase) {
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', targetId)
-        .single();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', targetId)
+          .single();
 
-      if (!error && data) {
-        // Server DB is authoritative for ranking and match statistics; localStorage only supplies cosmetic fallbacks
-        const localAvatar = localStorage.getItem('keyfury_avatar');
-        const localTheme = localStorage.getItem('keyfury_theme');
-        const localName = localStorage.getItem('keyfury_guest_name');
+        if (!error && data) {
+          // Server DB is authoritative for ranking and match statistics; localStorage only supplies cosmetic fallbacks
+          const localAvatar = localStorage.getItem('keyfury_avatar');
+          const localTheme = localStorage.getItem('keyfury_theme');
+          const localName = sanitizeDisplayName(localStorage.getItem('keyfury_guest_name'), '');
 
-        const mmr = data.mmr ?? 1000;
-        const matchesPlayed = data.matches_played ?? 0;
-        const wins = data.wins ?? 0;
-        const losses = data.losses ?? 0;
-        const avgWpm = Number(data.avg_wpm) || 0;
-        const peakWpm = Number(data.peak_wpm) || 0;
-        const accuracy = Number(data.accuracy) || 0;
+          const mmr = data.mmr ?? 1000;
+          const matchesPlayed = data.matches_played ?? 0;
+          const wins = data.wins ?? 0;
+          const losses = data.losses ?? 0;
+          const avgWpm = Number(data.avg_wpm) || 0;
+          const peakWpm = Number(data.peak_wpm) || 0;
+          const accuracy = Number(data.accuracy) || 0;
 
-        const isGuestUser = data.is_guest ?? false;
-        // For registered users, data.display_name from DB is the primary source of truth
-        const displayName = (!isGuestUser && data.display_name)
-          ? data.display_name
-          : (localName || data.display_name || 'Warrior');
+          const isGuestUser = data.is_guest ?? false;
+          // For registered users, data.display_name from DB is the primary source of truth
+          const displayName = (!isGuestUser && sanitizeDisplayName(data.display_name, ''))
+            ? sanitizeDisplayName(data.display_name, 'Warrior')
+            : (localName || sanitizeDisplayName(data.display_name, 'Warrior'));
 
-        if (!isGuestUser && data.display_name) {
-          localStorage.setItem('keyfury_guest_name', data.display_name);
+          if (!isGuestUser && sanitizeDisplayName(data.display_name, '')) {
+            localStorage.setItem('keyfury_guest_name', displayName);
+          }
+
+          const savedCharacter = getSavedSelectedCharacter();
+
+          return {
+            id: data.id,
+            displayName: displayName,
+            email: data.email || undefined,
+            avatarUrl: localAvatar || data.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${displayName}`,
+            bio: data.bio || '',
+            keycapTheme: localTheme || data.keycap_theme || 'cyberpunk',
+            accentColor: data.accent_color || '#00ffcc',
+            selectedCharacter: savedCharacter,
+            characterId: savedCharacter,
+            mmr,
+            rankTier: getRankTier(mmr),
+            rankDivision: data.rank_division || 'I',
+            matchesPlayed,
+            wins,
+            losses,
+            placementRemaining: data.placement_remaining ?? 5,
+            avgWpm,
+            peakWpm,
+            accuracy,
+            isGuest: isGuestUser,
+            createdAt: data.created_at
+          };
         }
-
-        const savedCharacter = getSavedSelectedCharacter();
-
-        return {
-          id: data.id,
-          displayName: displayName,
-          email: data.email || undefined,
-          avatarUrl: localAvatar || data.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${displayName}`,
-          bio: data.bio || '',
-          keycapTheme: localTheme || data.keycap_theme || 'cyberpunk',
-          accentColor: data.accent_color || '#00ffcc',
-          selectedCharacter: savedCharacter,
-          characterId: savedCharacter,
-          mmr,
-          rankTier: getRankTier(mmr),
-          rankDivision: data.rank_division || 'I',
-          matchesPlayed,
-          wins,
-          losses,
-          placementRemaining: data.placement_remaining ?? 5,
-          avgWpm,
-          peakWpm,
-          accuracy,
-          isGuest: isGuestUser,
-          createdAt: data.created_at
-        };
       }
     } catch (_err) {
       // Fallback below
@@ -799,6 +834,8 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
 
   // Local fallback profile
   const savedCharacter = getSavedSelectedCharacter();
+  const localName = sanitizeDisplayName(localStorage.getItem('keyfury_guest_name'), 'Swift Falcon');
+  const gMmr = parseInt(localStorage.getItem('keyfury_guest_mmr') || '1000', 10) || 1000;
   const savedProfile = localStorage.getItem(`keyfury_profile_${targetId}`);
   if (savedProfile) {
     try {
@@ -809,17 +846,34 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
           : isValidCharacterId(parsed.characterId)
           ? parsed.characterId
           : savedCharacter;
+        const resolvedName = sanitizeDisplayName(parsed.displayName, localName);
+        const resolvedMmr = typeof parsed.mmr === 'number' ? parsed.mmr : gMmr;
         return {
           ...parsed,
+          id: parsed.id || targetId,
+          displayName: resolvedName,
+          avatarUrl: parsed.avatarUrl || localStorage.getItem('keyfury_avatar') || `https://api.dicebear.com/7.x/bottts/svg?seed=${resolvedName}`,
+          bio: parsed.bio ?? 'Competitive typing stick-fighter.',
+          keycapTheme: parsed.keycapTheme || localStorage.getItem('keyfury_theme') || 'cyberpunk',
+          accentColor: parsed.accentColor || '#00ffcc',
           selectedCharacter: validChar,
-          characterId: validChar
+          characterId: validChar,
+          mmr: resolvedMmr,
+          rankTier: parsed.rankTier || getRankTier(resolvedMmr),
+          rankDivision: parsed.rankDivision || 'I',
+          matchesPlayed: parsed.matchesPlayed ?? 0,
+          wins: parsed.wins ?? 0,
+          losses: parsed.losses ?? 0,
+          placementRemaining: parsed.placementRemaining ?? 5,
+          avgWpm: parsed.avgWpm ?? 0,
+          peakWpm: parsed.peakWpm ?? 0,
+          accuracy: parsed.accuracy ?? 0,
+          isGuest: parsed.isGuest ?? true
         };
       }
     } catch (_e) {}
   }
 
-  const localName = localStorage.getItem('keyfury_guest_name') || 'Swift Falcon';
-  const gMmr = parseInt(localStorage.getItem('keyfury_guest_mmr') || '1000', 10) || 1000;
   return {
     id: targetId,
     displayName: localName,
@@ -882,6 +936,11 @@ export async function updateUserProfile(
   if (!userId || !supabase) return true;
 
   try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) {
+      return true;
+    }
+
     // Security Fix: Client-side updates are strictly restricted to cosmetic profile fields.
     // MMR, wins, losses, matches_played, and rank tiers are managed exclusively by server authority.
     const payload: any = { id: userId };
@@ -1021,52 +1080,55 @@ export async function getMatchHistory(userId: string, limit = 10): Promise<Match
   let remoteHistory: MatchHistoryItem[] = [];
   if (supabase) {
     try {
-      const { data, error } = await supabase
-        .from('match_players')
-        .select('match_id, result, final_health, accepted_wpm, accuracy, highest_combo, words_completed, joined_at, matches(id, end_reason, integrity_status)')
-        .eq('profile_id', userId)
-        .order('joined_at', { ascending: false })
-        .limit(limit);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const { data, error } = await supabase
+          .from('match_players')
+          .select('match_id, result, final_health, accepted_wpm, accuracy, highest_combo, words_completed, joined_at, matches(id, end_reason, integrity_status)')
+          .eq('profile_id', userId)
+          .order('joined_at', { ascending: false })
+          .limit(limit);
 
-      if (!error && data && data.length > 0) {
-        const matchIds = data.map((d: any) => d.match_id).filter(Boolean);
-        const opponentNameByMatchId = new Map<string, string>();
+        if (!error && data && data.length > 0) {
+          const matchIds = data.map((d: any) => d.match_id).filter(Boolean);
+          const opponentNameByMatchId = new Map<string, string>();
 
-        if (matchIds.length > 0) {
-          const { data: oppRows } = await supabase
-            .from('match_players')
-            .select('match_id, profile_id, profiles(display_name)')
-            .in('match_id', matchIds)
-            .neq('profile_id', userId);
+          if (matchIds.length > 0) {
+            const { data: oppRows } = await supabase
+              .from('match_players')
+              .select('match_id, profile_id, profiles(display_name)')
+              .in('match_id', matchIds)
+              .neq('profile_id', userId);
 
-          if (oppRows) {
-            for (const row of oppRows as any[]) {
-              const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-              if (row.match_id && prof?.display_name) {
-                opponentNameByMatchId.set(row.match_id, prof.display_name);
+            if (oppRows) {
+              for (const row of oppRows as any[]) {
+                const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+                if (row.match_id && prof?.display_name) {
+                  opponentNameByMatchId.set(row.match_id, prof.display_name);
+                }
               }
             }
           }
-        }
 
-        remoteHistory = data.map((d: any) => {
-          const matchMeta = Array.isArray(d.matches) ? d.matches[0] : d.matches;
-          const oppName = opponentNameByMatchId.get(d.match_id);
-          const isPractice = !oppName || matchMeta?.integrity_status === 'practice';
-          return {
-            match_id: d.match_id,
-            result: (String(d.result || '').toUpperCase() || 'LOSS') as 'WIN' | 'LOSS' | 'DRAW',
-            final_health: d.final_health,
-            accepted_wpm: Number(d.accepted_wpm),
-            accuracy: Number(d.accuracy),
-            highest_combo: d.highest_combo,
-            words_completed: d.words_completed,
-            joined_at: d.joined_at,
-            opponent_name: oppName || (isPractice ? 'AI Bot' : 'Opponent Warrior'),
-            mode: isPractice ? 'Practice vs AI' : 'Ranked 1v1',
-            mmr_delta: d.mmr_delta ?? d.elo_delta ?? undefined
-          };
-        });
+          remoteHistory = data.map((d: any) => {
+            const matchMeta = Array.isArray(d.matches) ? d.matches[0] : d.matches;
+            const oppName = opponentNameByMatchId.get(d.match_id);
+            const isPractice = !oppName || matchMeta?.integrity_status === 'practice';
+            return {
+              match_id: d.match_id,
+              result: (String(d.result || '').toUpperCase() || 'LOSS') as 'WIN' | 'LOSS' | 'DRAW',
+              final_health: d.final_health,
+              accepted_wpm: Number(d.accepted_wpm),
+              accuracy: Number(d.accuracy),
+              highest_combo: d.highest_combo,
+              words_completed: d.words_completed,
+              joined_at: d.joined_at,
+              opponent_name: oppName || (isPractice ? 'AI Bot' : 'Opponent Warrior'),
+              mode: isPractice ? 'Practice vs AI' : 'Ranked 1v1',
+              mmr_delta: d.mmr_delta ?? d.elo_delta ?? undefined
+            };
+          });
+        }
       }
     } catch (_err) {
       // Fall through
@@ -1114,10 +1176,12 @@ export async function getUserAchievements(userId: string): Promise<UserAchieveme
 
   if (supabase) {
     try {
-      const { data, error } = await supabase
-        .from('user_achievements')
-        .select('*')
-        .eq('profile_id', userId);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const { data, error } = await supabase
+          .from('user_achievements')
+          .select('*')
+          .eq('profile_id', userId);
 
       if (!error && data && data.length > 0) {
         const remoteList: UserAchievement[] = data.map((d: any) => ({
@@ -1145,6 +1209,7 @@ export async function getUserAchievements(userId: string): Promise<UserAchieveme
         const merged = Array.from(mergedMap.values());
         localStorage.setItem(`keyfury_achievements_${userId}`, JSON.stringify(merged));
         return merged;
+      }
       }
     } catch (_e) {
       // Fallback below

@@ -3015,7 +3015,7 @@ export const ThreeCombatArena = forwardRef<ThreeCombatArenaRef, Props>(({
           data-testid="camera-switcher-widget"
           style={{
             position: 'absolute',
-            top: '64px',
+            top: '108px',
             right: '16px',
             zIndex: 20,
             display: 'flex',

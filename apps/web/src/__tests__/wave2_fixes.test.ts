@@ -44,6 +44,9 @@ import {
   saveSelectedArena,
   saveMatchStats,
   getUserProfile,
+  updateUserProfile,
+  ensureGuestSession,
+  sanitizeDisplayName,
   getUserAchievements,
   getMatchHistory
 } from '../lib/supabase';
@@ -187,5 +190,55 @@ describe('Wave 2 Frontend Fixes Verification', () => {
     for (const id of allIds) {
       expect(stats.counts).toHaveProperty(id);
     }
+  });
+
+  it('guest fallback preserves displayName and stats on reload even after partial updateUserProfile', async () => {
+    const guest = await ensureGuestSession();
+    expect(guest.id).toBeTruthy();
+    expect(guest.displayName).toBeTruthy();
+    expect(guest.displayName).not.toBe('undefined');
+
+    // Selecting a character calls updateUserProfile with partial fields before any match
+    await updateUserProfile({
+      id: guest.id,
+      selectedCharacter: 'thor',
+      characterId: 'thor'
+    });
+
+    const reloaded = await getUserProfile(guest.id);
+    expect(reloaded).not.toBeNull();
+    expect(reloaded?.displayName).toBe(guest.displayName);
+    expect(reloaded?.mmr).toBe(1000);
+    expect(reloaded?.matchesPlayed).toBe(0);
+    expect(reloaded?.isGuest).toBe(true);
+
+    expect(sanitizeDisplayName('undefined', 'Warrior')).toBe('Warrior');
+    expect(sanitizeDisplayName('   ', 'Warrior')).toBe('Warrior');
+    expect(sanitizeDisplayName(undefined, 'Warrior')).toBe('Warrior');
+  });
+
+  it('saveMatchStats does not unlock steady_fingers or sharpshooter at 0 WPM / 0 wordsCompleted', async () => {
+    const userId = 'zero_wpm_guest';
+    localStorage.setItem('keyfury_guest_id', userId);
+    localStorage.setItem('keyfury_guest_name', 'ZeroTester');
+
+    await saveMatchStats(userId, {
+      matchId: 'zero-wpm-match',
+      result: 'LOSS',
+      wpm: 0,
+      accuracy: 100,
+      maxCombo: 0,
+      finalHealth: 0,
+      wordsCompleted: 0,
+      opponentName: 'AI Bot',
+      mode: 'Practice vs AI',
+      isBotMatch: true,
+      isRanked: false,
+      mmrDelta: 0
+    });
+
+    const achs = await getUserAchievements(userId);
+    expect(achs.find((a) => a.achievementId === 'steady_fingers')?.unlocked).toBe(false);
+    expect(achs.find((a) => a.achievementId === 'sharpshooter')?.unlocked).toBe(false);
   });
 });

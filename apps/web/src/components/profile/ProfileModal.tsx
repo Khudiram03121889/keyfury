@@ -66,6 +66,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   }, [userProfile]);
 
   useEffect(() => {
+    if (isOpen) {
+      setActiveTab('overview');
+      setIsEditing(false);
+    }
     if (isOpen && userProfile?.id) {
       setLoadingHistory(true);
       getRecentGuestMatches(userProfile.id).then((history) => {
@@ -161,7 +165,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         {/* Profile Card Header Banner */}
         <div style={{
           background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.4), rgba(236, 72, 153, 0.3))',
-          padding: '20px 24px 16px 24px',
+          padding: '20px 56px 16px 24px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           position: 'relative',
           flexShrink: 0
@@ -326,19 +330,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           display: 'flex',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           backgroundColor: 'rgba(15, 23, 42, 0.6)',
-          flexShrink: 0
+          flexShrink: 0,
+          overflowX: 'auto'
         }}>
           <button
             onClick={() => setActiveTab('overview')}
             style={{
               flex: 1,
-              padding: '12px 8px',
+              padding: '12px 10px',
               border: 'none',
               borderBottom: activeTab === 'overview' ? '3px solid #38bdf8' : '3px solid transparent',
               background: 'none',
               color: activeTab === 'overview' ? '#f8fafc' : '#94a3b8',
               fontWeight: 800,
-              fontSize: '0.85rem',
+              fontSize: '0.82rem',
+              whiteSpace: 'nowrap',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -352,13 +358,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             onClick={() => setActiveTab('achievements')}
             style={{
               flex: 1,
-              padding: '12px 8px',
+              padding: '12px 10px',
               border: 'none',
               borderBottom: activeTab === 'achievements' ? '3px solid #38bdf8' : '3px solid transparent',
               background: 'none',
               color: activeTab === 'achievements' ? '#f8fafc' : '#94a3b8',
               fontWeight: 800,
-              fontSize: '0.85rem',
+              fontSize: '0.82rem',
+              whiteSpace: 'nowrap',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -372,13 +379,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             onClick={() => setActiveTab('avatars')}
             style={{
               flex: 1,
-              padding: '12px 8px',
+              padding: '12px 10px',
               border: 'none',
               borderBottom: activeTab === 'avatars' ? '3px solid #38bdf8' : '3px solid transparent',
               background: 'none',
               color: activeTab === 'avatars' ? '#f8fafc' : '#94a3b8',
               fontWeight: 800,
-              fontSize: '0.85rem',
+              fontSize: '0.82rem',
+              whiteSpace: 'nowrap',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -392,13 +400,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             onClick={() => setActiveTab('history')}
             style={{
               flex: 1,
-              padding: '12px 8px',
+              padding: '12px 10px',
               border: 'none',
               borderBottom: activeTab === 'history' ? '3px solid #38bdf8' : '3px solid transparent',
               background: 'none',
               color: activeTab === 'history' ? '#f8fafc' : '#94a3b8',
               fontWeight: 800,
-              fontSize: '0.85rem',
+              fontSize: '0.82rem',
+              whiteSpace: 'nowrap',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -829,7 +838,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               {item.accuracy}%
                             </td>
                             <td style={{ padding: '8px 10px', color: '#94a3b8' }}>
-                              {item.final_health}%
+                              {Math.round((Math.min(200, Math.max(0, item.final_health ?? 0)) / 200) * 100)}%
                             </td>
                             <td style={{ padding: '8px 10px', color: '#64748b', fontSize: '0.8rem' }}>
                               {new Date(item.joined_at).toLocaleDateString()}
@@ -888,28 +897,30 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           backgroundColor: 'rgba(15, 23, 42, 0.8)',
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: userProfile.isGuest ? 'flex-end' : 'space-between',
           alignItems: 'center',
           flexShrink: 0
         }}>
-          <button
-            onClick={handleLogout}
-            style={{
-              background: 'rgba(244, 63, 94, 0.12)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
-              color: '#f43f5e',
-              padding: '6px 14px',
-              borderRadius: '8px',
-              fontSize: '0.85rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <LogOut size={16} /> Sign Out
-          </button>
+          {!userProfile.isGuest && (
+            <button
+              onClick={handleLogout}
+              style={{
+                background: 'rgba(244, 63, 94, 0.12)',
+                border: '1px solid rgba(244, 63, 94, 0.3)',
+                color: '#f43f5e',
+                padding: '6px 14px',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <LogOut size={16} /> Sign Out
+            </button>
+          )}
 
           <button className="btn-secondary" onClick={onClose} style={{ padding: '6px 18px', fontSize: '0.85rem' }}>
             Close

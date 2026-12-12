@@ -1121,7 +1121,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
                 textOverflow: 'ellipsis',
                 maxWidth: '90px'
               }}>
-                🎩 {leftPlayer?.displayName || 'P1'}
+                🎩 {(leftPlayer?.displayName && leftPlayer.displayName !== 'undefined' ? leftPlayer.displayName : null) || (leftPlayer?.sessionId === room?.sessionId ? guest?.displayName : null) || 'P1'}
               </span>
               <span
                 data-testid="left-health"
@@ -1250,7 +1250,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
                 maxWidth: '90px',
                 textAlign: 'right'
               }}>
-                👓 {rightPlayer?.displayName || 'OPPONENT'}
+                👓 {(rightPlayer?.displayName && rightPlayer.displayName !== 'undefined' ? rightPlayer.displayName : null) || (rightPlayer?.sessionId === room?.sessionId ? guest?.displayName : null) || 'OPPONENT'}
               </span>
             </div>
           </div>
@@ -1282,7 +1282,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px', gap: '2px' }}>
                 <span style={{ fontWeight: 900, color: 'var(--text-main)', fontSize: viewportWidth < 600 ? '0.72rem' : '0.82rem', textTransform: 'uppercase', letterSpacing: '0.3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  🎩 {leftPlayer?.displayName || 'PLAYER 1'}
+                  🎩 {(leftPlayer?.displayName && leftPlayer.displayName !== 'undefined' ? leftPlayer.displayName : null) || (leftPlayer?.sessionId === room?.sessionId ? guest?.displayName : null) || 'PLAYER 1'}
                 </span>
                 <span data-testid="left-health" style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#4ade80', fontSize: viewportWidth < 600 ? '0.7rem' : '0.78rem', flexShrink: 0 }}>
                   {leftHealth} / 200
@@ -1422,7 +1422,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px', gap: '2px' }}>
                 <span style={{ fontWeight: 900, color: 'var(--text-main)', fontSize: viewportWidth < 600 ? '0.72rem' : '0.82rem', textTransform: 'uppercase', letterSpacing: '0.3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  👓 {rightPlayer?.displayName || 'PLAYER 2'}
+                  👓 {(rightPlayer?.displayName && rightPlayer.displayName !== 'undefined' ? rightPlayer.displayName : null) || (rightPlayer?.sessionId === room?.sessionId ? guest?.displayName : null) || 'PLAYER 2'}
                 </span>
                 <span data-testid="right-health" style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#f87171', fontSize: viewportWidth < 600 ? '0.7rem' : '0.78rem', flexShrink: 0 }}>
                   {rightHealth} / 200
@@ -1683,7 +1683,7 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', fontWeight: 900, color: '#4ade80', fontSize: isPortrait ? '0.9rem' : '0.98rem' }}>
-                    <span>🎩</span> {myPlayer?.displayName || 'YOU'}
+                    <span>🎩</span> {(myPlayer?.displayName && myPlayer.displayName !== 'undefined' ? myPlayer.displayName : null) || guest?.displayName || 'YOU'}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: isPortrait ? '0.8rem' : '0.85rem', color: '#cbd5e1' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>

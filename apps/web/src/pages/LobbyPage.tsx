@@ -567,8 +567,18 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   }, [mode, room, isReady, initiateQuickDuel, toggleReady, handleLeaveQueue, onBackToLanding, isArenaModalOpen, isCharacterModalOpen, showTimeoutModal]);
 
   const isNative = isNativeApp();
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
-  if (isNative) {
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  if (isNative || isMobileViewport) {
     return (
       <>
         <MobileGameDashboard
@@ -841,7 +851,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                 background: `linear-gradient(135deg, ${activeFighter.theme.primaryColor}18 0%, rgba(15, 23, 42, 0.85) 100%)`,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                 <div
                   className="lobby-hero-arena-avatar"
                   style={{
@@ -921,7 +931,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                 background: `linear-gradient(135deg, ${activeArenaDef.theme.primaryColor}18 0%, rgba(15, 23, 42, 0.85) 100%)`,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                 <div
                   className="lobby-hero-arena-avatar"
                   style={{
@@ -1081,7 +1091,19 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
                   gap: '4px'
                 }}>
                   <span>Find Match</span>
-                  <span className="kbd-badge" style={{ fontSize: '0.62rem', padding: '0 3px' }}>↵</span>
+                  <span
+                    className="kbd-badge"
+                    style={{
+                      fontSize: '0.68rem',
+                      padding: '1px 5px',
+                      backgroundColor: 'rgba(2, 6, 23, 0.22)',
+                      color: '#020617',
+                      borderColor: 'rgba(2, 6, 23, 0.35)',
+                      boxShadow: 'none'
+                    }}
+                  >
+                    ↵
+                  </span>
                 </div>
               </button>
 

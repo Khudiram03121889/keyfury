@@ -211,13 +211,13 @@ function evaluateSingleAchievement(
       }
       break;
     case 'steady_fingers':
-      if (stats.accuracy >= ACHIEVEMENT_THRESHOLDS.STEADY_FINGERS_ACCURACY) {
+      if (safeWordsCompleted > 0 && stats.wpm > 0 && stats.accuracy >= ACHIEVEMENT_THRESHOLDS.STEADY_FINGERS_ACCURACY) {
         progress = 1;
         unlocked = true;
       }
       break;
     case 'sharpshooter':
-      if (stats.accuracy >= ACHIEVEMENT_THRESHOLDS.SHARPSHOOTER_ACCURACY) {
+      if (safeWordsCompleted > 0 && stats.wpm > 0 && stats.accuracy >= ACHIEVEMENT_THRESHOLDS.SHARPSHOOTER_ACCURACY) {
         progress = 1;
         unlocked = true;
       }

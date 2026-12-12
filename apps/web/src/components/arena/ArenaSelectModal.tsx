@@ -500,7 +500,7 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
         style={{
           width: '100%',
           maxWidth: '920px',
-          maxHeight: '92vh',
+          maxHeight: '90vh',
           backgroundColor: 'rgba(15, 23, 42, 0.95)',
           border: `1.5px solid ${focusedArena.theme.primaryColor}55`,
           borderRadius: '24px',
@@ -520,6 +520,7 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
             background: `linear-gradient(135deg, ${focusedArena.theme.primaryColor}22 0%, rgba(15, 23, 42, 0.95) 100%)`
           }}
         >
@@ -607,16 +608,18 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
           className="arena-body-grid"
           style={{
             overflowY: 'auto',
-            flex: 1
+            flex: 1,
+            minHeight: 0,
+            padding: '16px 20px'
           }}
         >
-          {/* Left: 4 Arenas Grid Selector */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1.2px', color: '#64748b', marginBottom: '4px' }}>
+          {/* Left: Arenas Grid Selector */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0 }}>
+            <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1.2px', color: '#64748b', marginBottom: '4px', flexShrink: 0 }}>
               AVAILABLE BATTLEGROUNDS ({arenas.length})
             </div>
 
-            <div className="arena-cards-grid">
+            <div className="arena-cards-grid" style={{ overflowY: 'auto', paddingRight: '4px' }}>
               {arenas.map((arena, idx) => {
                 const isFocused = arena.id === focusedId;
                 const isSelected = arena.id === selectedArenaId;
@@ -997,72 +1000,98 @@ export const ArenaSelectModal: React.FC<ArenaSelectModalProps> = ({
                 ))}
               </div>
             </div>
-
-            {/* Confirm / Select / Start Fight Action Button */}
-            <button
-              onClick={() => handleConfirmSelection(focusedArena.id)}
-              style={{
-                width: '100%',
-                padding: '16px 24px',
-                borderRadius: '14px',
-                fontWeight: 900,
-                fontSize: '1.08rem',
-                letterSpacing: '1px',
-                color: '#ffffff',
-                border: 'none',
-                cursor: 'pointer',
-                backgroundColor: isFightLaunchFlow ? '#f97316' : isEquipped ? '#10b981' : focusedArena.theme.primaryColor,
-                boxShadow: isFightLaunchFlow
-                  ? '0 6px 25px rgba(249, 115, 22, 0.5), 0 0 20px rgba(249, 115, 22, 0.4)'
-                  : isEquipped
-                  ? '0 6px 20px rgba(16, 185, 129, 0.4)'
-                  : `0 6px 20px ${focusedArena.theme.primaryColor}55`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                marginTop: 'auto',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px) scale(1.01)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'translateY(0) scale(1)';
-              }}
-            >
-              {isMapLocked ? (
-                <>
-                  <span>🔒 MAP LOCKED BY HOST</span>
-                </>
-              ) : isFightLaunchFlow ? (
-                <>
-                  <Swords size={22} />
-                  <span>START FIGHT • {getCleanArenaName(focusedArena.name).toUpperCase()}</span>
-                  <span
-                    style={{
-                      marginLeft: '6px',
-                      backgroundColor: 'rgba(0,0,0,0.3)',
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.78rem',
-                      fontWeight: 800
-                    }}
-                  >
-                    Enter
-                  </span>
-                </>
-              ) : isEquipped ? (
-                <>
-                  <Check size={18} /> ACTIVE BATTLEGROUND
-                </>
-              ) : (
-                <>
-                  <Play size={18} /> EQUIP {getCleanArenaName(focusedArena.name).toUpperCase()}
-                </>
-              )}
-            </button>
           </div>
+        </div>
+
+        {/* Sticky Always-Visible Footer for Confirm / Start Fight Button */}
+        <div
+          style={{
+            padding: '12px 20px max(env(safe-area-inset-bottom, 0px), 12px) 20px',
+            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+            backgroundColor: 'rgba(15, 23, 42, 0.98)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexShrink: 0
+          }}
+        >
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              soundManager.playClick();
+              onClose();
+            }}
+            style={{ padding: '10px 18px', fontSize: '0.88rem', flexShrink: 0 }}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            data-testid="confirm-arena-selection-btn"
+            onClick={() => handleConfirmSelection(focusedArena.id)}
+            style={{
+              flex: 1,
+              padding: '12px 24px',
+              borderRadius: '12px',
+              fontWeight: 900,
+              fontSize: '1rem',
+              letterSpacing: '0.8px',
+              color: '#ffffff',
+              border: 'none',
+              cursor: 'pointer',
+              backgroundColor: isFightLaunchFlow ? '#f97316' : isEquipped ? '#10b981' : focusedArena.theme.primaryColor,
+              boxShadow: isFightLaunchFlow
+                ? '0 6px 25px rgba(249, 115, 22, 0.5), 0 0 20px rgba(249, 115, 22, 0.4)'
+                : isEquipped
+                ? '0 6px 20px rgba(16, 185, 129, 0.4)'
+                : `0 6px 20px ${focusedArena.theme.primaryColor}55`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              transition: 'all 0.2s ease'
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.transform = 'translateY(-1px) scale(1.005)';
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.transform = 'translateY(0) scale(1)';
+            }}
+          >
+            {isMapLocked ? (
+              <>
+                <span>🔒 MAP LOCKED BY HOST</span>
+              </>
+            ) : isFightLaunchFlow ? (
+              <>
+                <Swords size={20} />
+                <span>START FIGHT • {getCleanArenaName(focusedArena.name).toUpperCase()}</span>
+                <span
+                  style={{
+                    marginLeft: '6px',
+                    backgroundColor: 'rgba(0,0,0,0.3)',
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 800
+                  }}
+                >
+                  Enter
+                </span>
+              </>
+            ) : isEquipped ? (
+              <>
+                <Check size={18} /> ACTIVE BATTLEGROUND
+              </>
+            ) : (
+              <>
+                <Play size={18} /> EQUIP {getCleanArenaName(focusedArena.name).toUpperCase()}
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>

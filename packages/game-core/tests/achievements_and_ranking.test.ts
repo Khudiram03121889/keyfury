@@ -308,4 +308,41 @@ describe('Ranking & Placement Single Source of Truth', () => {
     const marathon = botWinUpper.find((r) => r.achievement_id === 'marathon_runner');
     expect(marathon?.progress).toBe(0);
   });
+
+  it('does not unlock steady_fingers or sharpshooter when wordsCompleted or wpm is 0 despite 100% accuracy', () => {
+    const zeroMatch = computeMatchAchievementUpdates('p1', {
+      result: 'loss',
+      wpm: 0,
+      accuracy: 100,
+      highestCombo: 0,
+      finalHealth: 0,
+      wordsCompleted: 0,
+      newMmr: 1000
+    }, []);
+    expect(zeroMatch.some((r) => r.achievement_id === 'steady_fingers')).toBe(false);
+    expect(zeroMatch.some((r) => r.achievement_id === 'sharpshooter')).toBe(false);
+
+    const zeroWords = evaluateMatchAchievements({
+      result: 'loss',
+      wpm: 45,
+      accuracy: 100,
+      highestCombo: 0,
+      finalHealth: 0,
+      wordsCompleted: 0,
+      newMmr: 1000
+    }, []);
+    expect(zeroWords.newlyUnlocked.some((a) => a.id === 'steady_fingers' || a.id === 'sharpshooter')).toBe(false);
+
+    const validMatch = evaluateMatchAchievements({
+      result: 'win',
+      wpm: 45,
+      accuracy: 98,
+      highestCombo: 5,
+      finalHealth: 150,
+      wordsCompleted: 12,
+      newMmr: 1000
+    }, []);
+    expect(validMatch.newlyUnlocked.some((a) => a.id === 'steady_fingers')).toBe(true);
+    expect(validMatch.newlyUnlocked.some((a) => a.id === 'sharpshooter')).toBe(true);
+  });
 });

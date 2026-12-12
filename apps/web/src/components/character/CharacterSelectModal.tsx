@@ -271,14 +271,19 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
   }, [isOpen, focusedChar, activeStriking]);
 
   const handleConfirmSelection = (charId: CharacterId) => {
-    soundSynth.ensureUnlocked();
-    soundSynth.playKOChime(true);
-    saveSelectedCharacter(charId);
-    onSelectCharacter(charId);
-    if (isFightLaunchFlow && onConfirmLaunch) {
-      onConfirmLaunch(charId);
+    try {
+      soundSynth.ensureUnlocked();
+      soundSynth.playKOChime(true);
+    } catch (_e) {}
+    try {
+      saveSelectedCharacter(charId);
+      onSelectCharacter(charId);
+      if (isFightLaunchFlow && onConfirmLaunch) {
+        onConfirmLaunch(charId);
+      }
+    } finally {
+      onClose();
     }
-    onClose();
   };
 
   if (!isOpen) return null;
@@ -362,8 +367,13 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
           </div>
 
           <button
-            onClick={() => {
-              soundManager.playClick();
+            type="button"
+            aria-label="Close character select modal"
+            onClick={(e) => {
+              e.stopPropagation();
+              try {
+                soundManager.playClick();
+              } catch (_e) {}
               onClose();
             }}
             style={{
@@ -756,7 +766,10 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
             <button
               type="button"
               data-testid="confirm-character-selection-btn"
-              onClick={() => handleConfirmSelection(focusedId)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleConfirmSelection(focusedId);
+              }}
               style={{
                 backgroundColor: isFightLaunchFlow ? '#f97316' : isEquipped ? '#10b981' : focusedChar.theme.primaryColor,
                 color: isFightLaunchFlow ? '#ffffff' : '#090d16',
