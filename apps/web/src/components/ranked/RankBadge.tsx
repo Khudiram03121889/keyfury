@@ -1,6 +1,14 @@
 import React from 'react';
+import {
+  DEFAULT_STARTING_MMR,
+  getRankTier as coreGetRankTier,
+  getRankTierAndDivision,
+  getRankTierBounds
+} from '@keyfury/game-core';
+import type { RankTier } from '@keyfury/protocol';
 
-export type RankTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond' | 'Master' | 'Grandmaster';
+export type { RankTier };
+export { DEFAULT_STARTING_MMR, getRankTierAndDivision, getRankTierBounds };
 
 export interface RankBadgeProps {
   tier?: RankTier | string;
@@ -13,13 +21,7 @@ export interface RankBadgeProps {
 }
 
 export function getRankTier(rating: number): RankTier {
-  if (rating >= 3200) return 'Grandmaster';
-  if (rating >= 2800) return 'Master';
-  if (rating >= 2400) return 'Diamond';
-  if (rating >= 2000) return 'Platinum';
-  if (rating >= 1600) return 'Gold';
-  if (rating >= 1200) return 'Silver';
-  return 'Bronze';
+  return coreGetRankTier(rating);
 }
 
 interface TierConfig {

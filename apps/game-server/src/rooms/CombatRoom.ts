@@ -24,12 +24,14 @@ import {
   calculateElo,
   isPlacementMatch,
   PLACEMENT_MATCH_COUNT,
+  DEFAULT_STARTING_MMR,
+  getRankTierAndDivision,
   type AntiCheatSessionState,
   type ArenaId
 } from '@keyfury/game-core';
 import { ClientMessageSchema, ServerEvent } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
-import { supabaseServer, persistMatchResult, fetchAuthoritativeProfile } from '../services/supabase.js';
+import { supabaseServer, persistMatchResult, fetchAuthoritativeProfile, isValidUuid } from '../services/supabase.js';
 
 export class PlayerState extends Schema {
   @type('string') sessionId: string = '';
@@ -46,7 +48,7 @@ export class PlayerState extends Schema {
   @type('number') highestCombo: number = 0;
   @type('number') wordsCompleted: number = 0;
   @type('boolean') connected: boolean = true;
-  @type('number') mmr: number = 1000;
+  @type('number') mmr: number = DEFAULT_STARTING_MMR;
   @type('number') level: number = 1;
   @type('number') matchesPlayed: number = 0;
   @type('string') characterId: string = DEFAULT_CHARACTER_ID;
@@ -81,7 +83,7 @@ function generateRoomCode(): string {
   return code;
 }
 
-export { calculateElo, PLACEMENT_MATCH_COUNT };
+export { calculateElo, PLACEMENT_MATCH_COUNT, DEFAULT_STARTING_MMR, getRankTierAndDivision };
 
 export class CombatRoom extends Room<CombatRoomState> {
   maxClients = 2;
@@ -186,16 +188,17 @@ export class CombatRoom extends Room<CombatRoomState> {
     if (this.botDifficulty === 'pro') return 'expert';
     if (this.botDifficulty === 'fighter') return 'advanced';
 
-    let maxMmr = 1000;
+    let maxMmr = DEFAULT_STARTING_MMR;
     this.state.players.forEach((p) => {
       if (p.mmr > maxMmr) maxMmr = p.mmr;
     });
 
-    // Platinum Tier (2000+ MMR) & above unlock symbols and punctuation prompts
-    if (maxMmr >= 2000) return 'expert';
-    // Silver & Gold Tiers (1200-1999 MMR) get harder/longer English vocabulary words (NO symbols)
-    if (maxMmr >= 1200) return 'advanced';
-    // Bronze Tier (< 1200 MMR) gets standard words
+    const { tier } = getRankTierAndDivision(maxMmr);
+    // Platinum Tier (600+ MMR) & above unlock symbols and punctuation prompts
+    if (tier === 'Platinum' || tier === 'Diamond' || tier === 'Master' || tier === 'Grandmaster') return 'expert';
+    // Silver & Gold Tiers (200-599 MMR) get harder/longer English vocabulary words (NO symbols)
+    if (tier === 'Silver' || tier === 'Gold') return 'advanced';
+    // Bronze Tier (0-199 MMR) gets standard words
     return 'normal';
   }
 
@@ -330,7 +333,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     const rawName = (options.displayName || authProfile?.displayName || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`).trim();
     const displayName = rawName.slice(0, 32) || `Swift Falcon ${Math.floor(Math.random() * 900 + 100)}`;
     const side = this.state.players.size === 0 ? 'left' : 'right';
-    const mmr = authProfile ? authProfile.mmr : 1000;
+    const mmr = authProfile ? authProfile.mmr : DEFAULT_STARTING_MMR;
     const level = authProfile ? Math.max(1, Math.floor(authProfile.mmr / 200)) : 1;
     const matchesPlayed = authProfile ? authProfile.matchesPlayed : 0;
     const characterId = isValidCharacterId(options.characterId) ? options.characterId : DEFAULT_CHARACTER_ID;
@@ -399,7 +402,7 @@ export class CombatRoom extends Room<CombatRoomState> {
     botPlayer.displayName = 'Highland Bot AI';
     botPlayer.side = 'right';
     botPlayer.ready = true;
-    botPlayer.mmr = 1000;
+    botPlayer.mmr = DEFAULT_STARTING_MMR;
 
     let humanCharId: string = DEFAULT_CHARACTER_ID;
     this.state.players.forEach((p, sId) => {
@@ -1068,15 +1071,27 @@ export class CombatRoom extends Room<CombatRoomState> {
     });
 
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
+    const isBotMatch = this.hasBotOpponent || this.state.players.has('bot-ai-opponent');
+    const isChallengeMatch = this.state.isChallenge;
     const hasUnverifiedOrBot = playersList.some(
-      (p) => p.state.isGuest || !p.state.profileId || p.state.profileId.startsWith('guest-') || p.state.profileId.startsWith('bot-')
+      (p) =>
+        p.state.isGuest ||
+        !p.state.profileId ||
+        p.state.profileId.startsWith('guest-') ||
+        p.state.profileId.startsWith('bot-') ||
+        !isValidUuid(p.state.profileId)
     );
     const isRankedMatch =
-      !this.hasBotOpponent &&
-      !this.state.isChallenge &&
+      !isBotMatch &&
+      !isChallengeMatch &&
       this.integrityStatus !== 'flagged' &&
       playersList.length === 2 &&
       !hasUnverifiedOrBot;
+    const matchMode: 'ranked' | 'bot' | 'challenge' = isBotMatch
+      ? 'bot'
+      : isRankedMatch
+        ? 'ranked'
+        : 'challenge';
 
     if (isRankedMatch) {
       const p1 = playersList[0];
@@ -1147,7 +1162,8 @@ export class CombatRoom extends Room<CombatRoomState> {
         end_reason: reason,
         integrity_status: this.integrityStatus,
         is_ranked: isRankedMatch,
-        is_bot_match: this.hasBotOpponent || this.state.players.has('bot-ai-opponent'),
+        match_mode: matchMode,
+        is_bot_match: isBotMatch,
         bot_difficulty: this.botDifficulty
       },
       players: playersPayload,

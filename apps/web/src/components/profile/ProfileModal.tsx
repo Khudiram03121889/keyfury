@@ -546,44 +546,74 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Combat Record Card */}
-              <div style={{
-                backgroundColor: 'var(--pill-bg)',
-                border: '1px solid var(--border-card)',
-                borderRadius: '14px',
-                padding: '16px'
-              }}>
-                <h4 style={{ fontSize: '0.85rem', fontWeight: 800, marginBottom: '12px', color: 'var(--text-muted)', letterSpacing: '1px' }}>
-                  MATCH RECORD & DISTRIBUTION
-                </h4>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-                    <div>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Total Matches: </span>
-                      <strong style={{ color: 'var(--text-main)' }}>{userProfile.matchesPlayed}</strong>
+              {/* Combat Record Card — Classified by Mode */}
+              {(() => {
+                const isBotItem = (item: MatchHistoryItem) =>
+                  Boolean(item.mode?.toLowerCase().includes('bot') || item.mode?.toLowerCase().includes('practice') || item.opponent_name?.toLowerCase().includes('bot'));
+                const isChallengeItem = (item: MatchHistoryItem) =>
+                  !isBotItem(item) && Boolean(item.mode?.toLowerCase().includes('challenge') || item.mode?.toLowerCase().includes('friend') || item.mode?.toLowerCase().includes('private'));
+
+                const rankedItems = matchHistory.filter((i) => !isBotItem(i) && !isChallengeItem(i));
+                const botItems = matchHistory.filter(isBotItem);
+                const friendItems = matchHistory.filter(isChallengeItem);
+
+                const countW = (arr: MatchHistoryItem[]) => arr.filter((i) => String(i.result).toUpperCase() === 'WIN').length;
+                const countL = (arr: MatchHistoryItem[]) => arr.filter((i) => String(i.result).toUpperCase() === 'LOSS').length;
+
+                return (
+                  <div style={{
+                    backgroundColor: 'var(--pill-bg)',
+                    border: '1px solid var(--border-card)',
+                    borderRadius: '14px',
+                    padding: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}>
+                    <h4 style={{ fontSize: '0.85rem', fontWeight: 800, margin: 0, color: 'var(--text-muted)', letterSpacing: '1px' }}>
+                      MATCH RECORD BY MODE
+                    </h4>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.28)' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#38bdf8', marginBottom: '4px' }}>RANKED 1v1</div>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                          {rankedItems.length > 0 ? `${countW(rankedItems)}W - ${countL(rankedItems)}L` : `${userProfile.wins}W - ${userProfile.losses}L`}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          MMR: <strong style={{ color: '#38bdf8' }}>{Math.max(0, userProfile.mmr || 0)}</strong>
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(74, 222, 128, 0.08)', border: '1px solid rgba(74, 222, 128, 0.28)' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#4ade80', marginBottom: '4px' }}>BOT MATCHES (UNRANKED)</div>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                          {countW(botItems)}W - {countL(botItems)}L
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>0 MMR · Practice</div>
+                      </div>
+
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.08)', border: '1px solid rgba(244, 63, 94, 0.28)' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#fb7185', marginBottom: '4px' }}>FRIEND CHALLENGES (UNRANKED)</div>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                          {countW(friendItems)}W - {countL(friendItems)}L
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>0 MMR · Private Room</div>
+                      </div>
                     </div>
-                    <div>
-                      <span style={{ fontSize: '0.8rem', color: '#34d399' }}>Wins: </span>
-                      <strong style={{ color: '#34d399' }}>{userProfile.wins}</strong>
+
+                    {/* Overall Summary & Progress Bar */}
+                    <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      <span>Total Matches: <strong style={{ color: 'var(--text-main)' }}>{userProfile.matchesPlayed}</strong></span>
+                      <span>Overall Wins: <strong style={{ color: '#34d399' }}>{userProfile.wins}</strong></span>
+                      <span>Overall Losses: <strong style={{ color: '#f43f5e' }}>{userProfile.losses}</strong></span>
                     </div>
-                    <div>
-                      <span style={{ fontSize: '0.8rem', color: '#f43f5e' }}>Losses: </span>
-                      <strong style={{ color: '#f43f5e' }}>{userProfile.losses}</strong>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: '0.8rem', color: '#a855f7' }}>Bot Matches: </span>
-                      <strong style={{ color: '#a855f7' }}>
-                        {matchHistory.filter((item) => item.opponent_name?.toLowerCase().includes('bot')).length}
-                      </strong>
+                    <div style={{ width: '100%', height: '8px', backgroundColor: 'rgba(244, 63, 94, 0.4)', borderRadius: '999px', overflow: 'hidden', display: 'flex' }}>
+                      <div style={{ width: `${winRate}%`, height: '100%', backgroundColor: '#34d399', transition: 'width 0.5s ease' }} />
                     </div>
                   </div>
-                </div>
-
-                {/* Progress bar ratio */}
-                <div style={{ width: '100%', height: '10px', backgroundColor: 'rgba(244, 63, 94, 0.4)', borderRadius: '999px', overflow: 'hidden', display: 'flex' }}>
-                  <div style={{ width: `${winRate}%`, height: '100%', backgroundColor: '#34d399', transition: 'width 0.5s ease' }} />
-                </div>
-              </div>
+                );
+              })()}
             </div>
           )}
 
@@ -797,33 +827,46 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <thead>
                       <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.1)', color: '#94a3b8' }}>
                         <th style={{ padding: '8px 10px' }}>RESULT</th>
+                        <th style={{ padding: '8px 10px' }}>MODE</th>
                         <th style={{ padding: '8px 10px' }}>OPPONENT</th>
                         <th style={{ padding: '8px 10px' }}>WPM</th>
-                        <th style={{ padding: '8px 10px' }}>ACCURACY</th>
-                        <th style={{ padding: '8px 10px' }}>HEALTH</th>
+                        <th style={{ padding: '8px 10px' }}>ACC</th>
+                        <th style={{ padding: '8px 10px' }}>HP%</th>
+                        <th style={{ padding: '8px 10px' }}>MMR</th>
                         <th style={{ padding: '8px 10px' }}>DATE</th>
                         <th style={{ padding: '8px 10px', textAlign: 'right' }}>CARD</th>
                       </tr>
                     </thead>
                     <tbody>
                       {matchHistory.map((item, idx) => {
-                        const isWin = String(item.result).toUpperCase() === 'WIN';
+                        const resUpper = String(item.result).toUpperCase();
+                        const isWin = resUpper === 'WIN';
+                        const isDraw = resUpper === 'DRAW';
+                        const isBot = Boolean(item.mode?.toLowerCase().includes('bot') || item.mode?.toLowerCase().includes('practice') || item.opponent_name?.toLowerCase().includes('bot'));
+                        const isChallenge = !isBot && Boolean(item.mode?.toLowerCase().includes('challenge') || item.mode?.toLowerCase().includes('friend') || item.mode?.toLowerCase().includes('private'));
+                        const modeLabel = isBot ? 'Bot (Unranked)' : isChallenge ? 'Friend (Unranked)' : 'Ranked 1v1';
+                        const isRankedItem = !isBot && !isChallenge;
+                        const delta = item.mmr_delta ?? 0;
+
                         return (
                           <tr key={idx} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
                             <td style={{ padding: '8px 10px' }}>
                               <span style={{
-                                backgroundColor: isWin ? 'rgba(52, 211, 153, 0.15)' : 'rgba(244, 63, 94, 0.15)',
-                                color: isWin ? '#34d399' : '#f43f5e',
+                                backgroundColor: isDraw ? 'rgba(56, 189, 248, 0.15)' : isWin ? 'rgba(52, 211, 153, 0.15)' : 'rgba(244, 63, 94, 0.15)',
+                                color: isDraw ? '#38bdf8' : isWin ? '#34d399' : '#f43f5e',
                                 fontWeight: 900,
                                 padding: '3px 8px',
                                 borderRadius: '6px',
                                 fontSize: '0.75rem'
                               }}>
-                                {isWin ? 'WIN' : 'LOSS'}
+                                {isDraw ? 'DRAW' : isWin ? 'WIN' : 'LOSS'}
                               </span>
                             </td>
+                            <td style={{ padding: '8px 10px', fontSize: '0.75rem', fontWeight: 700, color: isRankedItem ? '#38bdf8' : '#94a3b8' }}>
+                              {modeLabel}
+                            </td>
                             <td style={{ padding: '8px 10px', color: '#f8fafc', fontWeight: 700 }}>
-                              {item.opponent_name?.toLowerCase().includes('bot') ? (
+                              {isBot ? (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#a855f7', fontWeight: 800 }}>
                                   🤖 {item.opponent_name}
                                 </span>
@@ -839,6 +882,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             </td>
                             <td style={{ padding: '8px 10px', color: '#94a3b8' }}>
                               {Math.round((Math.min(200, Math.max(0, item.final_health ?? 0)) / 200) * 100)}%
+                            </td>
+                            <td style={{ padding: '8px 10px', fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.78rem', color: !isRankedItem ? '#64748b' : delta >= 0 ? '#34d399' : '#f43f5e' }}>
+                              {isRankedItem ? (delta >= 0 ? `+${delta}` : delta) : 'Unranked'}
                             </td>
                             <td style={{ padding: '8px 10px', color: '#64748b', fontSize: '0.8rem' }}>
                               {new Date(item.joined_at).toLocaleDateString()}

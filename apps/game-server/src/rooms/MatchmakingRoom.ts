@@ -1,6 +1,7 @@
 import { Room, Client } from 'colyseus';
 import { Schema, type, MapSchema } from '@colyseus/schema';
 import { RankedQueueOptions } from '@keyfury/protocol';
+import { DEFAULT_STARTING_MMR } from '@keyfury/game-core';
 import { supabaseServer, fetchAuthoritativeProfile } from '../services/supabase.js';
 import { RankedMatchmaker, RankedQueueEntry } from '../matchmaking/RankedMatchmaker.js';
 
@@ -8,7 +9,7 @@ export class QueuePlayerState extends Schema {
   @type('string') sessionId: string = '';
   @type('string') profileId: string = '';
   @type('string') displayName: string = '';
-  @type('number') mmr: number = 1000;
+  @type('number') mmr: number = DEFAULT_STARTING_MMR;
   @type('number') level: number = 1;
   @type('number') joinedAt: number = 0;
   @type('number') mmrTolerance: number = 100;
@@ -53,7 +54,7 @@ export class MatchmakingRoom extends Room<MatchmakingRoomState> {
     // Security Fix: Only use profileId & MMR from authenticated JWT session; fallback to guest defaults for unauthenticated connections
     const profileId = authUserId || `guest-${client.sessionId}`;
     const displayName = options.displayName || authProfile?.displayName || `Challenger ${Math.floor(Math.random() * 900 + 100)}`;
-    const mmr = authProfile ? authProfile.mmr : 1000;
+    const mmr = authProfile ? authProfile.mmr : DEFAULT_STARTING_MMR;
     const level = authProfile ? Math.max(1, Math.floor(authProfile.mmr / 200)) : 1;
     const arenaId = options.arenaId || 'highland_sanctuary';
     const now = Date.now();

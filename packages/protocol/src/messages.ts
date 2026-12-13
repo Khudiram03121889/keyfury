@@ -112,6 +112,13 @@ export type ServerEvent =
 
 export type RankTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond' | 'Master' | 'Grandmaster';
 export type RankDivision = 'I' | 'II' | 'III';
+export type MatchMode = 'ranked' | 'bot' | 'challenge';
+
+export const MATCH_MODES: readonly MatchMode[] = [
+  'ranked',
+  'bot',
+  'challenge'
+] as const;
 
 export const RANK_TIERS: readonly RankTier[] = [
   'Bronze',

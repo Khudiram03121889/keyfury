@@ -372,14 +372,14 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
           threeArenaRef.current.triggerVictory(winnerSide);
           threeArenaRef.current.triggerScreenShake?.(0.35);
           setTimeout(() => {
-            setShowStatsOverlay(true);
+            onMatchComplete(getFullMatchResult());
           }, 1800);
         } else if (sceneRef.current) {
           sceneRef.current?.triggerKOSequence(loserSide, winnerSide, () => {
-            setShowStatsOverlay(true);
+            onMatchComplete(getFullMatchResult());
           });
         } else {
-          setShowStatsOverlay(true);
+          onMatchComplete(getFullMatchResult());
         }
       }
     });
@@ -723,6 +723,8 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
       reason: matchEnd?.reason || base?.endReason,
       mmrDeltas: matchEnd?.mmrDeltas,
       players: playersObj,
+      withBot: matchEnd?.withBot ?? (room as any)?.metadata?.withBot ?? isBotMode,
+      isChallenge: matchEnd?.isChallenge ?? (room as any)?.metadata?.isChallenge,
       matchSaveId: matchSaveIdRef.current,
       statsAlreadySaved: hasSavedStatsRef.current
     };
@@ -741,9 +743,14 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
         if (sId !== room.sessionId) opp = p;
       });
 
+      const isChallengeMatch = Boolean((room as any)?.metadata?.isChallenge || matchEndPayloadRef.current?.isChallenge);
+      const isRankedMatch = !isBotMode && !isChallengeMatch;
       const myDelta = matchEndPayloadRef.current?.mmrDeltas?.[room.sessionId];
-      const deltaVal = myDelta?.delta ?? 0;
-      const playerMmr = myDelta?.newMmr ?? (typeof myPlayer?.mmr === 'number' ? myPlayer.mmr : ((guest as any)?.mmr ?? 1000) + deltaVal);
+      const deltaVal = isRankedMatch ? (myDelta?.delta ?? 0) : 0;
+      const baseMmr = Math.max(0, (guest as any)?.mmr ?? 0);
+      const playerMmr = isRankedMatch
+        ? (myDelta?.newMmr ?? (typeof myPlayer?.mmr === 'number' ? myPlayer.mmr : Math.max(0, baseMmr + deltaVal)))
+        : baseMmr;
       const playerTier = getRankTier(playerMmr);
 
       // Save match stats immediately if downloading right from the arena overlay
@@ -759,9 +766,9 @@ const getPlayerCharacterIds = (state: any, isBot?: boolean): { p1CharId: string;
           finalHealth: myPlayer?.health ?? 0,
           wordsCompleted: myPlayer?.wordsCompleted ?? 0,
           opponentName: opp?.displayName || 'OPPONENT',
-          mode: isBotMode ? 'Practice vs AI' : 'Ranked 1v1',
+          mode: isBotMode ? 'Bot Match (Unranked)' : (isChallengeMatch ? 'Friend Challenge (Unranked)' : 'Ranked 1v1'),
           isBotMatch: isBotMode,
-          isRanked: !isBotMode && !(room as any)?.metadata?.isChallenge,
+          isRanked: isRankedMatch,
           botDifficulty: currentBotDifficulty,
           mmrDelta: deltaVal,
           finalMmr: playerMmr

@@ -4,6 +4,7 @@ import {
   ACHIEVEMENT_IDS,
   ACHIEVEMENT_MAX_PROGRESS,
   ACHIEVEMENT_THRESHOLDS,
+  DEFAULT_STARTING_MMR,
   MATCH_RULES,
   PLACEMENT_MATCH_COUNT,
   RANK_TIER_THRESHOLDS,
@@ -248,33 +249,60 @@ describe('Ranking & Placement Single Source of Truth', () => {
     expect(isPlacementMatch(10)).toBe(false);
   });
 
-  it('maps MMR to rank tiers with 2000-2399 Platinum and 2400+ Diamond', () => {
-    expect(RANK_TIER_THRESHOLDS.Platinum).toEqual({ min: 2000, max: 2399 });
-    expect(RANK_TIER_THRESHOLDS.Diamond).toEqual({ min: 2400, max: 2799 });
+  it('maps MMR to rank tiers with 0 starting MMR and 200 MMR gap per tier', () => {
+    expect(DEFAULT_STARTING_MMR).toBe(0);
+    expect(RANK_TIER_THRESHOLDS.Bronze).toEqual({ min: 0, max: 199 });
+    expect(RANK_TIER_THRESHOLDS.Silver).toEqual({ min: 200, max: 399 });
+    expect(RANK_TIER_THRESHOLDS.Gold).toEqual({ min: 400, max: 599 });
+    expect(RANK_TIER_THRESHOLDS.Platinum).toEqual({ min: 600, max: 799 });
+    expect(RANK_TIER_THRESHOLDS.Diamond).toEqual({ min: 800, max: 999 });
+    expect(RANK_TIER_THRESHOLDS.Master).toEqual({ min: 1000, max: 1199 });
+    expect(RANK_TIER_THRESHOLDS.Grandmaster).toEqual({ min: 1200, max: null });
 
+    expect(getRankTier(-50)).toBe('Bronze');
     expect(getRankTier(0)).toBe('Bronze');
-    expect(getRankTier(1199)).toBe('Bronze');
-    expect(getRankTier(1200)).toBe('Silver');
-    expect(getRankTier(1599)).toBe('Silver');
-    expect(getRankTier(1600)).toBe('Gold');
-    expect(getRankTier(1999)).toBe('Gold');
-    expect(getRankTier(2000)).toBe('Platinum');
-    expect(getRankTier(2399)).toBe('Platinum');
-    expect(getRankTier(2400)).toBe('Diamond');
-    expect(getRankTier(2799)).toBe('Diamond');
-    expect(getRankTier(2800)).toBe('Master');
-    expect(getRankTier(3199)).toBe('Master');
-    expect(getRankTier(3200)).toBe('Grandmaster');
+    expect(getRankTier(199)).toBe('Bronze');
+    expect(getRankTier(200)).toBe('Silver');
+    expect(getRankTier(399)).toBe('Silver');
+    expect(getRankTier(400)).toBe('Gold');
+    expect(getRankTier(599)).toBe('Gold');
+    expect(getRankTier(600)).toBe('Platinum');
+    expect(getRankTier(799)).toBe('Platinum');
+    expect(getRankTier(800)).toBe('Diamond');
+    expect(getRankTier(999)).toBe('Diamond');
+    expect(getRankTier(1000)).toBe('Master');
+    expect(getRankTier(1199)).toBe('Master');
+    expect(getRankTier(1200)).toBe('Grandmaster');
+    expect(getRankTier(Number.NaN)).toBe('Bronze');
 
-    expect(getRankTierAndDivision(2000)).toEqual({ tier: 'Platinum', division: 'III' });
-    expect(getRankTierAndDivision(2399)).toEqual({ tier: 'Platinum', division: 'I' });
-    expect(getRankTierAndDivision(2400)).toEqual({ tier: 'Diamond', division: 'III' });
+    expect(getRankTierAndDivision(0)).toEqual({ tier: 'Bronze', division: 'III' });
+    expect(getRankTierAndDivision(66)).toEqual({ tier: 'Bronze', division: 'III' });
+    expect(getRankTierAndDivision(67)).toEqual({ tier: 'Bronze', division: 'II' });
+    expect(getRankTierAndDivision(133)).toEqual({ tier: 'Bronze', division: 'II' });
+    expect(getRankTierAndDivision(134)).toEqual({ tier: 'Bronze', division: 'I' });
+    expect(getRankTierAndDivision(199)).toEqual({ tier: 'Bronze', division: 'I' });
+    expect(getRankTierAndDivision(200)).toEqual({ tier: 'Silver', division: 'III' });
+    expect(getRankTierAndDivision(399)).toEqual({ tier: 'Silver', division: 'I' });
+    expect(getRankTierAndDivision(400)).toEqual({ tier: 'Gold', division: 'III' });
+    expect(getRankTierAndDivision(600)).toEqual({ tier: 'Platinum', division: 'III' });
+    expect(getRankTierAndDivision(799)).toEqual({ tier: 'Platinum', division: 'I' });
+    expect(getRankTierAndDivision(800)).toEqual({ tier: 'Diamond', division: 'III' });
+    expect(getRankTierAndDivision(1000)).toEqual({ tier: 'Master', division: 'III' });
+    expect(getRankTierAndDivision(1067)).toEqual({ tier: 'Master', division: 'II' });
+    expect(getRankTierAndDivision(1134)).toEqual({ tier: 'Master', division: 'I' });
+    expect(getRankTierAndDivision(1199)).toEqual({ tier: 'Master', division: 'I' });
+    expect(getRankTierAndDivision(1200)).toEqual({ tier: 'Grandmaster', division: 'I' });
 
-    expect(getRankTierBounds(2150)).toEqual({ min: 2000, max: 2400, nextTier: 'Diamond' });
-    expect(getRankTierBounds(2500)).toEqual({ min: 2400, max: 2800, nextTier: 'Master' });
+    expect(getRankTierBounds(0)).toEqual({ min: 0, max: 200, nextTier: 'Silver' });
+    expect(getRankTierBounds(250)).toEqual({ min: 200, max: 400, nextTier: 'Gold' });
+    expect(getRankTierBounds(450)).toEqual({ min: 400, max: 600, nextTier: 'Platinum' });
+    expect(getRankTierBounds(650)).toEqual({ min: 600, max: 800, nextTier: 'Diamond' });
+    expect(getRankTierBounds(850)).toEqual({ min: 800, max: 1000, nextTier: 'Master' });
+    expect(getRankTierBounds(1050)).toEqual({ min: 1000, max: 1200, nextTier: 'Grandmaster' });
+    expect(getRankTierBounds(1250)).toEqual({ min: 1200, max: 1400, nextTier: null });
   });
 
-  it('calculates Elo with placement K=64 and standard K=32', () => {
+  it('calculates Elo with placement K=64, standard K=32, and floors at 0 MMR', () => {
     const placementElo = calculateElo(1000, 1000, 1, true);
     expect(placementElo.kFactor).toBe(64);
     expect(placementElo.deltaA).toBe(32);
@@ -285,10 +313,28 @@ describe('Ranking & Placement Single Source of Truth', () => {
     expect(standardElo.deltaA).toBe(16);
     expect(standardElo.deltaB).toBe(-16);
 
+    // Losing at 0 MMR floors at 0 and never goes negative
+    const floorAtZero = calculateElo(0, 0, 1, false);
+    expect(floorAtZero.newRatingA).toBe(16);
+    expect(floorAtZero.newRatingB).toBe(0);
+    expect(floorAtZero.deltaA).toBe(16);
+    expect(floorAtZero.deltaB).toBe(0);
+    expect(floorAtZero.loserRating).toBe(0);
+    expect(floorAtZero.loserDelta).toBe(0);
+
+    // Losing from low MMR clamps to 0
+    const clampToZero = calculateElo(10, 10, 0, false);
+    expect(clampToZero.newRatingA).toBe(0);
+    expect(clampToZero.deltaA).toBe(-10);
+
     const sanitizedElo = calculateElo(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, false);
     expect(Number.isFinite(sanitizedElo.newRatingA)).toBe(true);
     expect(Number.isFinite(sanitizedElo.newRatingB)).toBe(true);
+    expect(sanitizedElo.newRatingA).toBeGreaterThanOrEqual(0);
+    expect(sanitizedElo.newRatingB).toBeGreaterThanOrEqual(0);
     expect(sanitizedElo.deltaA).toBe(0);
+
+    expect(getAchievementDefinition('diamond_ascendant')?.description).toBe('Reach 800+ MMR (Diamond Tier).');
   });
 
   it('handles case-insensitive botDifficulty and non-finite/negative progress safely', () => {

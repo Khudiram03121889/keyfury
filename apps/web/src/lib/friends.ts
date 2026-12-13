@@ -1,5 +1,5 @@
 import { supabase, UserProfile } from './supabase';
-import { getRankTier } from '../components/ranked/RankBadge';
+import { getRankTier, DEFAULT_STARTING_MMR } from '../components/ranked/RankBadge';
 import { soundManager } from '../audio/SoundManager';
 import { formatWarriorId } from './warriorId';
 
@@ -230,8 +230,8 @@ export async function fetchFriendsList(currentUserId: string, onlineUserIds?: Se
         id: p.id,
         displayName: p.display_name || 'Warrior',
         avatarUrl: p.avatar_url,
-        mmr: p.mmr ?? 1000,
-        rankTier: p.rank_tier || getRankTier(p.mmr ?? 1000),
+        mmr: Math.max(0, p.mmr ?? DEFAULT_STARTING_MMR),
+        rankTier: p.rank_tier || getRankTier(p.mmr ?? DEFAULT_STARTING_MMR),
         isOnline,
         status: isOnline ? 'online' : 'offline',
         lastSeenAt: p.last_seen_at

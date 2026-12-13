@@ -76,7 +76,7 @@ describe('Adversarial Security Hardening Integration Tests', () => {
     await waitForCondition(() => room.state.players.size === 1);
     const player = room.state.players.get(room.sessionId);
     expect(player?.profileId.startsWith('guest-')).toBe(true);
-    expect(player?.mmr).toBe(1000);
+    expect(player?.mmr).toBe(0);
     expect(player?.characterId).toBe('ironman');
 
     await room.leave();

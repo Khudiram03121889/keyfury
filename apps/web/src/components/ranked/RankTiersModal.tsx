@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X, Lock, CheckCircle2, Trophy, Sparkles, Shield, ChevronRight } from 'lucide-react';
+import { RANK_TIER_THRESHOLDS, getRankTierAndDivision } from '@keyfury/game-core';
 import { RankBadge, RankTier, getRankTier } from './RankBadge';
 
 export interface RankTiersModalProps {
@@ -20,49 +21,49 @@ interface TierDefinition {
 const ALL_RANK_TIERS: TierDefinition[] = [
   {
     name: 'Bronze',
-    minMmr: 0,
-    maxMmr: 1199,
-    description: 'Beginner combat typist tier.',
-    perks: 'Standard 1v1 duels & basic word decks.'
+    minMmr: RANK_TIER_THRESHOLDS.Bronze.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Bronze.max ?? 199,
+    description: 'Starting combat typist tier (Divisions III–I).',
+    perks: 'Standard 1v1 ranked duels starting at 0 MMR (floor 0).'
   },
   {
     name: 'Silver',
-    minMmr: 1200,
-    maxMmr: 1599,
+    minMmr: RANK_TIER_THRESHOLDS.Silver.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Silver.max ?? 399,
     description: 'Intermediate typist warrior.',
     perks: 'Unlocks Advanced word decks & punctuation prompts.'
   },
   {
     name: 'Gold',
-    minMmr: 1600,
-    maxMmr: 1999,
+    minMmr: RANK_TIER_THRESHOLDS.Gold.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Gold.max ?? 599,
     description: 'Skilled competitive duelist.',
     perks: 'Unlocks Expert code symbols & capitalizations.'
   },
   {
     name: 'Platinum',
-    minMmr: 2000,
-    maxMmr: 2399,
+    minMmr: RANK_TIER_THRESHOLDS.Platinum.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Platinum.max ?? 799,
     description: 'Advanced high-speed warrior.',
     perks: 'Featured placement in Regional Leaderboards.'
   },
   {
     name: 'Diamond',
-    minMmr: 2400,
-    maxMmr: 2799,
+    minMmr: RANK_TIER_THRESHOLDS.Diamond.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Diamond.max ?? 999,
     description: 'Elite typist champion.',
     perks: 'Unlocks Diamond Ascendant achievement & badge glow.'
   },
   {
     name: 'Master',
-    minMmr: 2800,
-    maxMmr: 3199,
+    minMmr: RANK_TIER_THRESHOLDS.Master.min,
+    maxMmr: RANK_TIER_THRESHOLDS.Master.max ?? 1199,
     description: 'Master of keyboard combat.',
     perks: 'Neon pink avatar aura & priority matchmaking.'
   },
   {
     name: 'Grandmaster',
-    minMmr: 3200,
+    minMmr: RANK_TIER_THRESHOLDS.Grandmaster.min,
     maxMmr: Infinity,
     description: 'Supreme apex warrior.',
     perks: 'Crown badge symbol & top 100 Global Hall of Fame.'
@@ -75,7 +76,9 @@ export const RankTiersModal: React.FC<RankTiersModalProps> = ({
   userMmr,
   userTier
 }) => {
-  const currentTier = userTier || getRankTier(userMmr);
+  const safeMmr = Math.max(0, userMmr || 0);
+  const currentTier = userTier || getRankTier(safeMmr);
+  const { division } = getRankTierAndDivision(safeMmr);
 
   // Close modal on Escape key press
   useEffect(() => {
@@ -155,7 +158,7 @@ export const RankTiersModal: React.FC<RankTiersModalProps> = ({
                 Competitive Rank Tiers
               </h2>
               <p style={{ fontSize: '0.85rem', color: '#94a3b8', margin: '3px 0 0 0' }}>
-                Your Current Rating: <strong style={{ color: '#38bdf8' }}>{userMmr} MMR</strong> ({currentTier} Tier)
+                Your Current Rating: <strong style={{ color: '#38bdf8' }}>{safeMmr} MMR</strong> ({currentTier} {division} · 200 MMR per tier, floor 0)
               </p>
             </div>
           </div>

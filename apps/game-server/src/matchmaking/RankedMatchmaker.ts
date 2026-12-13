@@ -1,5 +1,5 @@
 import { matchMaker, Client } from 'colyseus';
-import { getAllArenas } from '@keyfury/game-core';
+import { getAllArenas, DEFAULT_STARTING_MMR } from '@keyfury/game-core';
 
 export interface RankedQueueEntry {
   client: Client;
@@ -58,7 +58,7 @@ export class RankedMatchmaker {
       sessionId: entry.sessionId,
       profileId,
       displayName: entry.displayName,
-      mmr: entry.mmr ?? 1000,
+      mmr: entry.mmr ?? DEFAULT_STARTING_MMR,
       level: Math.max(1, entry.level ?? 1),
       joinedAt,
       mmrTolerance: entry.mmrTolerance ?? tolerances.mmrTolerance,

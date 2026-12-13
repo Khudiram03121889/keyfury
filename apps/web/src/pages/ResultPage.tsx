@@ -3,6 +3,7 @@ import { Room } from 'colyseus.js';
 import { GuestProfile, UserProfile } from '../lib/supabase';
 import { soundManager } from '../audio/SoundManager';
 import { PostMatchScreen, MatchPlayerStats } from '../components/ranked/PostMatchScreen';
+import { DEFAULT_STARTING_MMR } from '../components/ranked/RankBadge';
 
 interface ResultPageProps {
   room: Room;
@@ -33,6 +34,7 @@ export const ResultPage: React.FC<ResultPageProps> = ({
     (matchResult?.players && Object.values(matchResult.players).some((p: any) => p?.profileId?.startsWith?.('bot')))
   );
   const isChallengeMatch = Boolean((room as any)?.metadata?.isChallenge || matchResult?.isChallenge);
+  const isRankedMatch = !isBotMatch && !isChallengeMatch;
 
   const [rematchStatus, setRematchStatus] = useState<'idle' | 'pending' | 'received' | 'accepted' | 'dismissed'>('idle');
   const [rematchRequesterName, setRematchRequesterName] = useState<string>('');
@@ -94,21 +96,21 @@ export const ResultPage: React.FC<ResultPageProps> = ({
 
   let calculatedMmrDelta = 0;
   let calculatedNewMmr: number | undefined = undefined;
+  const baseMmr = Math.max(0, typeof userProfile?.mmr === 'number' ? userProfile.mmr : ((guest as any)?.mmr ?? DEFAULT_STARTING_MMR));
 
-  if (matchResult?.mmrDeltas && matchResult.mmrDeltas[room.sessionId]) {
+  if (!isRankedMatch) {
+    // Bot & Friend Challenges are strictly Unranked (0 MMR delta, MMR unchanged)
+    calculatedMmrDelta = 0;
+    calculatedNewMmr = baseMmr;
+  } else if (matchResult?.mmrDeltas && matchResult.mmrDeltas[room.sessionId]) {
     calculatedMmrDelta = matchResult.mmrDeltas[room.sessionId].delta;
     calculatedNewMmr = matchResult.mmrDeltas[room.sessionId].newMmr;
   } else if (myRawStats?.mmrDelta !== undefined || myRawStats?.mmr_delta !== undefined) {
     calculatedMmrDelta = myRawStats?.mmrDelta ?? myRawStats?.mmr_delta ?? 0;
-    calculatedNewMmr = myRawStats?.newMmr ?? myRawStats?.new_mmr ?? (typeof myRawStats?.mmr === 'number' ? myRawStats.mmr : Math.max(0, (userProfile?.mmr ?? 1000) + calculatedMmrDelta));
+    calculatedNewMmr = myRawStats?.newMmr ?? myRawStats?.new_mmr ?? (typeof myRawStats?.mmr === 'number' ? myRawStats.mmr : Math.max(0, baseMmr + calculatedMmrDelta));
   } else {
     calculatedMmrDelta = 0;
-    if (typeof myRawStats?.mmr === 'number') {
-      calculatedNewMmr = myRawStats.mmr;
-    } else {
-      const baseMmr = typeof userProfile?.mmr === 'number' ? userProfile.mmr : 1000;
-      calculatedNewMmr = Math.max(0, baseMmr + calculatedMmrDelta);
-    }
+    calculatedNewMmr = typeof myRawStats?.mmr === 'number' ? myRawStats.mmr : baseMmr;
   }
 
   const playerStats: MatchPlayerStats = {

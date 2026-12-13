@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   computeMatchAchievementUpdates,
+  DEFAULT_STARTING_MMR,
   getRankTierAndDivision,
   getPlacementRemaining
 } from '@keyfury/game-core';
@@ -26,6 +27,7 @@ export interface MatchPersistencePayload {
     integrity_status: 'normal' | 'flagged' | 'forfeit';
     is_ranked?: boolean;
     is_bot_match?: boolean;
+    match_mode: 'ranked' | 'bot' | 'challenge';
     bot_difficulty?: string;
   };
   players: Array<{
@@ -85,19 +87,19 @@ export async function verifyUserTokenAndFetchProfile(
 ): Promise<VerifiedUserProfile> {
   const supabase = getSupabaseClient(env);
   if (!supabase) {
-    return { valid: false, mmr: 1000, matchesPlayed: 0 };
+    return { valid: false, mmr: DEFAULT_STARTING_MMR, matchesPlayed: 0 };
   }
 
   try {
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data?.user) {
-      return { valid: false, mmr: 1000, matchesPlayed: 0 };
+      return { valid: false, mmr: DEFAULT_STARTING_MMR, matchesPlayed: 0 };
     }
 
     const userId = data.user.id;
     const { data: profile } = await supabase
       .from('profiles')
-      .select('display_name, mmr, matches_played')
+      .select('display_name, mmr, matches_played, is_guest')
       .eq('id', userId)
       .maybeSingle();
 
@@ -105,12 +107,12 @@ export async function verifyUserTokenAndFetchProfile(
       valid: true,
       profileId: userId,
       displayName: profile?.display_name || undefined,
-      mmr: typeof profile?.mmr === 'number' ? profile.mmr : 1000,
+      mmr: typeof profile?.mmr === 'number' ? Math.max(0, profile.mmr) : DEFAULT_STARTING_MMR,
       matchesPlayed: typeof profile?.matches_played === 'number' ? profile.matches_played : 0,
-      isGuest: Boolean((data.user as any).is_anonymous)
+      isGuest: Boolean((data.user as any).is_anonymous) || Boolean(profile?.is_guest)
     };
   } catch {
-    return { valid: false, mmr: 1000, matchesPlayed: 0 };
+    return { valid: false, mmr: DEFAULT_STARTING_MMR, matchesPlayed: 0 };
   }
 }
 
@@ -166,14 +168,35 @@ export async function persistMatchResult(
     return false;
   }
 
+  const isBotMatch = Boolean(payload.match.is_bot_match || payload.match.match_mode === 'bot');
+  const isChallengeMatch = !isBotMatch && (
+    payload.match.match_mode === 'challenge' ||
+    payload.match.is_ranked === false
+  );
+  const matchMode: 'ranked' | 'bot' | 'challenge' = isBotMatch
+    ? 'bot'
+    : isChallengeMatch
+      ? 'challenge'
+      : 'ranked';
+  const isRanked = matchMode === 'ranked' && payload.match.integrity_status !== 'flagged';
+
   const sanitizedMatch = {
     ...payload.match,
+    is_bot_match: isBotMatch,
+    is_ranked: isRanked,
+    match_mode: matchMode,
     winner_profile_id: isValidUuid(payload.match.winner_profile_id)
       ? payload.match.winner_profile_id
       : undefined
   };
 
-  const sanitizedPlayers = payload.players.filter((p) => isValidUuid(p.profile_id));
+  const sanitizedPlayers = payload.players
+    .filter((p) => isValidUuid(p.profile_id))
+    .map((p) => (
+      isRanked
+        ? p
+        : { ...p, mmr_delta: 0 }
+    ));
   if (sanitizedPlayers.length === 0) {
     return true;
   }
@@ -207,7 +230,7 @@ export async function persistMatchResult(
               highestCombo: p.highest_combo,
               finalHealth: p.final_health,
               wordsCompleted: p.words_completed,
-              newMmr: p.new_mmr ?? 1000,
+              newMmr: p.new_mmr ?? DEFAULT_STARTING_MMR,
               isRanked: sanitizedMatch.is_ranked,
               isBotMatch: sanitizedMatch.is_bot_match,
               botDifficulty: sanitizedMatch.bot_difficulty
@@ -332,7 +355,7 @@ export async function syncGuestHistoryToUser(
     let matchesPlayed = profile?.matches_played ?? 0;
     let wins = profile?.wins ?? 0;
     let losses = profile?.losses ?? 0;
-    let mmr = profile?.mmr ?? 1000;
+    let mmr = profile?.mmr ?? DEFAULT_STARTING_MMR;
     let avgWpm = Number(profile?.avg_wpm ?? 0);
     let peakWpm = Number(profile?.peak_wpm ?? 0);
     let accuracy = Number(profile?.accuracy ?? 0);

@@ -123,7 +123,9 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
         maxCombo: 12,
         finalHealth: 80,
         wordsCompleted: 45,
-        opponentName: 'Cyber Bot'
+        opponentName: 'Cyber Rival',
+        mode: 'Ranked 1v1',
+        isRanked: true
       });
 
       const profile1 = await getUserProfile(TEST_USER_ID);
@@ -134,9 +136,9 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
       expect(profile1?.peakWpm).toBe(85);
       expect(profile1?.avgWpm).toBe(85);
       expect(profile1?.accuracy).toBe(96);
-      expect(profile1?.mmr).toBe(1024); // 1000 + 24 default
+      expect(profile1?.mmr).toBe(24); // 0 + 24 default
       expect(eventFired).toBe(true);
-      expect(eventDetail?.mmr).toBe(1024);
+      expect(eventDetail?.mmr).toBe(24);
 
       // Subsequent game (LOSS)
       const result2 = await saveMatchStats(TEST_USER_ID, {
@@ -146,7 +148,9 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
         maxCombo: 8,
         finalHealth: 0,
         wordsCompleted: 35,
-        opponentName: 'Volt Master'
+        opponentName: 'Volt Master',
+        mode: 'Ranked 1v1',
+        isRanked: true
       });
 
       const profile2 = await getUserProfile(TEST_USER_ID);
@@ -156,7 +160,7 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
       expect(profile2?.peakWpm).toBe(85);
       expect(profile2?.avgWpm).toBe(80); // (85 + 75) / 2
       expect(profile2?.accuracy).toBe(94); // (96 + 92) / 2
-      expect(profile2?.mmr).toBe(1008); // 1024 - 16
+      expect(profile2?.mmr).toBe(8); // 24 - 16
     });
 
     it('immediately reflects updated player stats on getLeaderboard ranking', async () => {
@@ -167,7 +171,7 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
       ];
       localStorageMock.setItem('keyfury_user_accounts', JSON.stringify(accounts));
 
-      // Alpha plays and wins
+      // Alpha plays and wins (Gold tier: 400-599 MMR)
       await saveMatchStats('user_alpha', {
         result: 'WIN',
         wpm: 110,
@@ -175,10 +179,10 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
         maxCombo: 25,
         finalHealth: 95,
         wordsCompleted: 60,
-        finalMmr: 1850
+        finalMmr: 450
       });
 
-      // Beta plays and loses
+      // Beta plays and loses (Silver tier: 200-399 MMR)
       await saveMatchStats('user_beta', {
         result: 'LOSS',
         wpm: 65,
@@ -186,7 +190,7 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
         maxCombo: 6,
         finalHealth: 0,
         wordsCompleted: 30,
-        finalMmr: 950
+        finalMmr: 250
       });
 
       const leaderboard = await getLeaderboard();
@@ -194,12 +198,13 @@ describe('Leaderboard & Achievement System Integration Tests', { timeout: 15000 
       const betaEntry = leaderboard.find((p) => p.id === 'user_beta');
 
       expect(alphaEntry).toBeDefined();
-      expect(alphaEntry?.mmr).toBe(1850);
+      expect(alphaEntry?.mmr).toBe(450);
       expect(alphaEntry?.wins).toBe(1);
       expect(alphaEntry?.rankTier).toBe('Gold');
 
       expect(betaEntry).toBeDefined();
-      expect(betaEntry?.mmr).toBe(950);
+      expect(betaEntry?.mmr).toBe(250);
+      expect(betaEntry?.rankTier).toBe('Silver');
       expect(betaEntry?.losses).toBe(1);
 
       // Verify leaderboard is sorted in descending order by MMR

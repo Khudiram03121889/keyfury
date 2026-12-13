@@ -34,12 +34,14 @@ import {
 import {
   GuestProfile,
   UserProfile,
+  MatchHistoryItem,
   updateUserProfile,
   getGlobalLeaderboard,
+  getMatchHistory,
   signOut
 } from '../../lib/supabase';
 import { soundManager } from '../../audio/SoundManager';
-import { RankBadge, getRankTier, RankTier } from '../ranked/RankBadge';
+import { RankBadge, getRankTier, RankTier, DEFAULT_STARTING_MMR } from '../ranked/RankBadge';
 import { CHARACTER_PORTRAITS } from '../../assets/characters';
 import { ARENA_BACKGROUNDS } from '../../assets/arenas';
 import { getCleanArenaName } from '../arena/ArenaSelectModal';
@@ -130,7 +132,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
   onProfileUpdated
 }) => {
   const activeUser = userProfile && !userProfile.isGuest ? userProfile : userProfile || guest;
-  const warriorMmr = activeUser.mmr ?? 1000;
+  const warriorMmr = Math.max(0, activeUser.mmr ?? DEFAULT_STARTING_MMR);
   const warriorTier = activeUser.rankTier || getRankTier(warriorMmr);
 
   // Tabs
@@ -156,6 +158,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
   const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(false);
   const [tierFilter, setTierFilter] = useState<'All' | RankTier>('All');
   const [searchWarrior, setSearchWarrior] = useState<string>('');
+  const [matchHistory, setMatchHistory] = useState<MatchHistoryItem[]>([]);
 
   // Sound toggle
   const toggleSound = () => {
@@ -184,7 +187,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
     return () => unsub();
   }, [activeUser.id, onlineUserIds]);
 
-  // Leaderboard loader
+  // Leaderboard & Profile history loader
   useEffect(() => {
     if (activeTab === 'ranks') {
       setLeaderboardLoading(true);
@@ -192,8 +195,12 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
         setLeaderboardList(data);
         setLeaderboardLoading(false);
       });
+    } else if (activeTab === 'profile' && activeUser?.id) {
+      getMatchHistory(activeUser.id, 20).then((hist) => {
+        setMatchHistory(hist);
+      }).catch(() => {});
     }
-  }, [activeTab]);
+  }, [activeTab, activeUser?.id]);
 
   const handleCopyId = () => {
     soundManager.playClick();
@@ -468,8 +475,8 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                     />
                     <div className="mobile-loadout-text">
                       <div className="mobile-loadout-header-row">
-                        <span className="mobile-loadout-label">FIGHTER</span>
-                        <span className="mobile-card-switch-pill">Change</span>
+                        <span className="mobile-loadout-label">CHAMPION</span>
+                        <span className="mobile-card-switch-pill">Switch Champion</span>
                       </div>
                       <strong className="mobile-loadout-title">{focusedFighter.name}</strong>
                       <span className="mobile-loadout-archetype">{focusedFighter.archetypeLabel}</span>
@@ -493,7 +500,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                     <div className="mobile-loadout-text">
                       <div className="mobile-loadout-header-row">
                         <span className="mobile-loadout-label">ARENA</span>
-                        <span className="mobile-card-switch-pill">Change</span>
+                        <span className="mobile-card-switch-pill">Switch Map</span>
                       </div>
                       <strong className="mobile-loadout-title">{getCleanArenaName(focusedArenaDef.name)}</strong>
                       <span className="mobile-loadout-archetype">{focusedArenaDef.subtitle}</span>
@@ -505,20 +512,22 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                 <div className="mobile-modes-stack">
                   {/* Mode 1: Ranked 1v1 Duel (Primary CTA) */}
                   <div className="mobile-mode-card ranked" onClick={onInitiateQuickDuel}>
-                    <div className="mobile-mode-card-badge">🏆 COMPETITIVE MMR</div>
+                    <div className="mobile-mode-card-badge">
+                      {activeUser.isGuest ? '🔒 REQUIRES SIGN-IN' : '🏆 COMPETITIVE MMR'}
+                    </div>
                     <div className="mobile-mode-card-body">
                       <div className="mobile-mode-icon-circle ranked">
                         <Swords size={24} />
                       </div>
                       <div className="mobile-mode-info">
-                        <div className="mobile-mode-title">Ranked 1v1 Duel</div>
+                        <div className="mobile-mode-title">QUICK DUEL — RANKED 1v1</div>
                         <div className="mobile-mode-desc">
-                          Live human matchmaking • Earn MMR & tier badges
+                          Requires Sign-In · 200 MMR tiers starting at 0
                         </div>
                       </div>
                     </div>
                     <button type="button" className="mobile-mode-cta ranked">
-                      <span>FIND MATCH</span>
+                      <span>{activeUser.isGuest ? 'SIGN IN TO PLAY RANKED' : 'FIND RANKED MATCH'}</span>
                       <Play size={15} fill="currentColor" />
                     </button>
                   </div>
@@ -530,8 +539,8 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                         <Bot size={22} />
                       </div>
                       <div className="mobile-mode-info">
-                        <div className="mobile-mode-title">Practice vs AI</div>
-                        <div className="mobile-mode-desc">Sharpen typing speed & combos</div>
+                        <div className="mobile-mode-title">PRACTICE VS AI (Unranked)</div>
+                        <div className="mobile-mode-desc">Unranked · 0 MMR</div>
                       </div>
                       <select
                         value={botDifficulty}
@@ -561,8 +570,8 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                         <Link size={20} />
                       </div>
                       <div className="mobile-mode-info">
-                        <div className="mobile-mode-title">Private Challenge</div>
-                        <div className="mobile-mode-desc">Create room or join friend by code</div>
+                        <div className="mobile-mode-title">PLAY WITH FRIEND (Unranked)</div>
+                        <div className="mobile-mode-desc">Unranked Private Room · 0 MMR</div>
                       </div>
                       <button
                         type="button"
@@ -1031,7 +1040,7 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
 
             {/* Tier Filters Strip */}
             <div className="mobile-tier-filters-scroll">
-              {(['All', 'Grandmaster', 'Master', 'Diamond', 'Platinum', 'Gold'] as Array<'All' | RankTier>).map((tier) => (
+              {(['All', 'Grandmaster', 'Master', 'Diamond', 'Platinum', 'Gold', 'Silver', 'Bronze'] as Array<'All' | RankTier>).map((tier) => (
                 <button
                   key={tier}
                   type="button"
@@ -1065,15 +1074,16 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
               <div className="mobile-ranks-list">
                 {leaderboardList
                   .filter((p) => {
-                    if (p.isGuest) return false;
+                    if (p.isGuest || String(p.id || '').startsWith('bot')) return false;
                     const matchesName = p.displayName.toLowerCase().includes(searchWarrior.toLowerCase());
-                    const matchesTier = tierFilter === 'All' || getRankTier(p.mmr ?? 1000) === tierFilter;
+                    const matchesTier = tierFilter === 'All' || getRankTier(p.mmr ?? DEFAULT_STARTING_MMR) === tierFilter;
                     return matchesName && matchesTier;
                   })
                   .slice(0, 25)
                   .map((player, idx) => {
                     const rankNum = idx + 1;
                     const isTop3 = rankNum <= 3;
+                    const pMmr = Math.max(0, player.mmr ?? DEFAULT_STARTING_MMR);
                     return (
                       <div key={player.id} className={`mobile-rank-row ${isTop3 ? 'top3' : ''}`}>
                         <div className="mobile-rank-num">
@@ -1087,11 +1097,11 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                         <div className="mobile-rank-info">
                           <span className="mobile-rank-name">{player.displayName}</span>
                           <span className="mobile-rank-tier-sub">
-                            {player.rankTier || getRankTier(player.mmr ?? 1000)} • {player.wins || 0} Wins
+                            {getRankTier(pMmr)} • {player.wins || 0} Wins
                           </span>
                         </div>
                         <div className="mobile-rank-score">
-                          <strong>{player.mmr ?? 1000}</strong>
+                          <strong>{pMmr}</strong>
                           <span>MMR</span>
                         </div>
                       </div>
@@ -1190,6 +1200,73 @@ export const MobileGameDashboard: React.FC<MobileGameDashboardProps> = ({
                 <span className="telemetry-sub">Tier: {warriorTier}</span>
               </div>
             </div>
+
+            {/* Mode-Classified Record & Recent History */}
+            {(() => {
+              const isBotItem = (item: MatchHistoryItem) =>
+                Boolean(item.mode?.toLowerCase().includes('bot') || item.mode?.toLowerCase().includes('practice') || item.opponent_name?.toLowerCase().includes('bot'));
+              const isChallengeItem = (item: MatchHistoryItem) =>
+                !isBotItem(item) && Boolean(item.mode?.toLowerCase().includes('challenge') || item.mode?.toLowerCase().includes('friend') || item.mode?.toLowerCase().includes('private'));
+
+              const rankedItems = matchHistory.filter((i) => !isBotItem(i) && !isChallengeItem(i));
+              const botItems = matchHistory.filter(isBotItem);
+              const friendItems = matchHistory.filter(isChallengeItem);
+              const countW = (arr: MatchHistoryItem[]) => arr.filter((i) => String(i.result).toUpperCase() === 'WIN').length;
+              const countL = (arr: MatchHistoryItem[]) => arr.filter((i) => String(i.result).toUpperCase() === 'LOSS').length;
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                    <div style={{ padding: '8px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#38bdf8' }}>RANKED 1v1</div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#f8fafc', marginTop: '2px' }}>
+                        {countW(rankedItems)}W-{countL(rankedItems)}L
+                      </div>
+                    </div>
+                    <div style={{ padding: '8px', borderRadius: '10px', background: 'rgba(74, 222, 128, 0.08)', border: '1px solid rgba(74, 222, 128, 0.25)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#4ade80' }}>BOT (UNRANKED)</div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#f8fafc', marginTop: '2px' }}>
+                        {countW(botItems)}W-{countL(botItems)}L
+                      </div>
+                    </div>
+                    <div style={{ padding: '8px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.08)', border: '1px solid rgba(244, 63, 94, 0.25)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#fb7185' }}>FRIEND (UNRANKED)</div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#f8fafc', marginTop: '2px' }}>
+                        {countW(friendItems)}W-{countL(friendItems)}L
+                      </div>
+                    </div>
+                  </div>
+
+                  {matchHistory.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {matchHistory.slice(0, 5).map((item, idx) => {
+                        const isBot = isBotItem(item);
+                        const isChallenge = isChallengeItem(item);
+                        const isRankedItem = !isBot && !isChallenge;
+                        const delta = item.mmr_delta ?? 0;
+                        const resUpper = String(item.result).toUpperCase();
+                        return (
+                          <div key={idx} style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                            padding: '6px 10px', borderRadius: '8px',
+                            background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.07)',
+                            fontSize: '0.72rem'
+                          }}>
+                            <span style={{ fontWeight: 800, color: resUpper === 'WIN' ? '#34d399' : resUpper === 'DRAW' ? '#38bdf8' : '#f43f5e' }}>
+                              {resUpper} · {isBot ? 'Bot' : isChallenge ? 'Friend' : 'Ranked'}
+                            </span>
+                            <span style={{ color: '#cbd5e1' }}>{item.accepted_wpm} WPM · {item.accuracy}%</span>
+                            <span style={{ fontWeight: 800, fontFamily: 'var(--font-mono)', color: !isRankedItem ? '#64748b' : delta >= 0 ? '#34d399' : '#f43f5e' }}>
+                              {isRankedItem ? (delta >= 0 ? `+${delta}` : delta) : 'Unranked'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
 
 

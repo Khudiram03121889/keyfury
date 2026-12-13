@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search, Crown, RefreshCw, UserPlus, Sparkles } from 'lucide-react';
 import { UserProfile, getGlobalLeaderboard } from '../../lib/supabase';
-import { RankBadge, RankTier, getRankTier } from '../ranked/RankBadge';
+import { RankBadge, RankTier, getRankTier, DEFAULT_STARTING_MMR } from '../ranked/RankBadge';
 import { formatWarriorId } from '../../lib/warriorId';
 
 interface LeaderboardModalProps {
@@ -60,11 +60,11 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const isCurrentUserGuest = !currentUserProfile || currentUserProfile.isGuest;
 
-  const sortedLeaderboard = [...leaderboard].sort((a, b) => (b.mmr ?? 1000) - (a.mmr ?? 1000));
+  const sortedLeaderboard = [...leaderboard].sort((a, b) => (b.mmr ?? DEFAULT_STARTING_MMR) - (a.mmr ?? DEFAULT_STARTING_MMR));
   const filteredLeaderboard = sortedLeaderboard.filter((player) => {
-    if (player.isGuest) return false;
+    if (player.isGuest || String(player.id || '').startsWith('bot')) return false;
     const matchesName = player.displayName.toLowerCase().includes(searchQuery.toLowerCase());
-    const derivedTier = getRankTier(player.mmr ?? 1000);
+    const derivedTier = getRankTier(player.mmr ?? DEFAULT_STARTING_MMR);
     const matchesTier = selectedTier === 'All' || derivedTier === selectedTier;
     return matchesName && matchesTier;
   });

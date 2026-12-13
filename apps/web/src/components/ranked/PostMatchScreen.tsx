@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Trophy, Flame, Target, Zap, RotateCcw, Home, Award, ArrowUpRight, ArrowDownRight, ShieldCheck, Sparkles, Copy, Check, Download, Swords } from 'lucide-react';
-import { RankBadge, getRankTier } from './RankBadge';
+import { RankBadge, getRankTier, DEFAULT_STARTING_MMR, getRankTierBounds } from './RankBadge';
 import { UserProfile, saveMatchStats, Achievement } from '../../lib/supabase';
 import { soundManager } from '../../audio/SoundManager';
 import { downloadMatchCard } from '../../lib/downloadMatchCard';
@@ -67,13 +67,14 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
     (opponentStats.displayName && opponentStats.displayName !== 'undefined' ? opponentStats.displayName : null) ||
     'Opponent Warrior';
 
-  const mmrDelta = playerStats.mmrDelta ?? 0;
-  const startingMmr = Math.max(0, (userProfile?.mmr ?? 1000));
-  const finalMmr = playerStats.newMmr !== undefined
-    ? Math.max(0, playerStats.newMmr)
-    : Math.max(0, startingMmr + mmrDelta);
-  const initialMmr = playerStats.newMmr !== undefined
-    ? Math.max(0, playerStats.newMmr - mmrDelta)
+  const isEffectiveRanked = isRanked && !isBotMatch;
+  const mmrDelta = isEffectiveRanked ? (playerStats.mmrDelta ?? 0) : 0;
+  const startingMmr = Math.max(0, (userProfile?.mmr ?? DEFAULT_STARTING_MMR));
+  const finalMmr = isEffectiveRanked
+    ? (playerStats.newMmr !== undefined ? Math.max(0, playerStats.newMmr) : Math.max(0, startingMmr + mmrDelta))
+    : startingMmr;
+  const initialMmr = isEffectiveRanked
+    ? (playerStats.newMmr !== undefined ? Math.max(0, playerStats.newMmr - mmrDelta) : startingMmr)
     : startingMmr;
   
   // Animated MMR delta counting effect
@@ -135,9 +136,9 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
         finalHealth: playerStats.finalHealth,
         wordsCompleted: playerStats.wordsCompleted,
         opponentName: opponentStats.displayName,
-        mode: isBotMatch ? 'Practice vs AI' : (isRanked ? 'Ranked 1v1' : 'Private Challenge'),
+        mode: isBotMatch ? 'Bot Match (Unranked)' : (isEffectiveRanked ? 'Ranked 1v1' : 'Friend Challenge (Unranked)'),
         isBotMatch,
-        isRanked,
+        isRanked: isEffectiveRanked,
         mmrDelta,
         finalMmr
       }).then(({ newAchievements }) => {
@@ -163,21 +164,16 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
 
   const initialTier = getRankTier(initialMmr);
   const currentTier = getRankTier(currentMmr);
-  const isPromoted = isWinner && currentTier !== initialTier;
+  const isPromoted = isEffectiveRanked && isWinner && currentTier !== initialTier;
 
-  // Rank progress calculation
-  const getTierRange = (rating: number) => {
-    if (rating >= 3200) return { min: 3200, max: 4000, nextTier: 'Grandmaster (Max)' };
-    if (rating >= 2800) return { min: 2800, max: 3200, nextTier: 'Grandmaster' };
-    if (rating >= 2400) return { min: 2400, max: 2800, nextTier: 'Master' };
-    if (rating >= 2000) return { min: 2000, max: 2400, nextTier: 'Diamond' };
-    if (rating >= 1600) return { min: 1600, max: 2000, nextTier: 'Platinum' };
-    if (rating >= 1200) return { min: 1200, max: 1600, nextTier: 'Gold' };
-    return { min: 0, max: 1200, nextTier: 'Silver' };
+  // Rank progress calculation using @keyfury/game-core 200-MMR bounds
+  const bounds = getRankTierBounds(currentMmr);
+  const range = {
+    min: bounds.min,
+    max: bounds.max,
+    nextTier: bounds.nextTier || 'Grandmaster (Max)'
   };
-
-  const range = getTierRange(currentMmr);
-  const progressPercent = Math.min(100, Math.max(0, Math.round(((currentMmr - range.min) / (range.max - range.min)) * 100)));
+  const progressPercent = Math.min(100, Math.max(0, Math.round(((currentMmr - range.min) / Math.max(1, range.max - range.min)) * 100)));
 
   const handleCopyStatCard = () => {
     soundManager.playClick();
@@ -368,12 +364,12 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 {isDraw
                   ? 'MATCH DRAW'
                   : isWinner
-                  ? (endReason === 'forfeit' ? 'WIN BY FORFEIT' : endReason === 'timeout' ? 'WIN ON TIME' : 'RANKED VICTORY')
+                  ? (endReason === 'forfeit' ? 'WIN BY FORFEIT' : endReason === 'timeout' ? 'WIN ON TIME' : (isEffectiveRanked ? 'RANKED VICTORY' : 'VICTORY'))
                   : (endReason === 'forfeit' ? 'FORFEIT DEFEAT' : endReason === 'timeout' ? 'TIME DEFEAT' : 'MATCH DEFEAT')}
               </div>
 
               <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
-                {isBotMatch ? 'PRACTICE VS AI' : isRanked ? '1v1 COMPETITIVE DUEL' : 'PRIVATE CHALLENGE'}
+                {isBotMatch ? 'Bot Match (Unranked)' : isEffectiveRanked ? 'Ranked 1v1' : 'Friend Challenge (Unranked)'}
               </div>
             </div>
 
@@ -413,21 +409,34 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 <div style={{ height: '18px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.1)' }} />
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 700 }}>MMR:</span>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, fontFamily: 'var(--font-mono)' }}>
-                    {currentMmr}
-                  </span>
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    fontWeight: 900,
-                    fontSize: '0.88rem',
-                    color: displayedDelta >= 0 ? '#34d399' : '#f43f5e',
-                    fontFamily: 'var(--font-mono)'
-                  }}>
-                    {displayedDelta >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
-                    {displayedDelta >= 0 ? `+${displayedDelta}` : displayedDelta}
-                  </span>
+                  {isEffectiveRanked ? (
+                    <>
+                      <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 700 }}>MMR:</span>
+                      <span style={{ fontSize: '0.98rem', fontWeight: 900, fontFamily: 'var(--font-mono)' }}>
+                        {currentMmr}
+                      </span>
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        fontWeight: 900,
+                        fontSize: '0.88rem',
+                        color: displayedDelta >= 0 ? '#34d399' : '#f43f5e',
+                        fontFamily: 'var(--font-mono)'
+                      }}>
+                        {displayedDelta >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
+                        {displayedDelta >= 0 ? `+${displayedDelta}` : displayedDelta}
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      color: '#94a3b8',
+                      fontFamily: 'var(--font-mono)'
+                    }}>
+                      UNRANKED (0 MMR)
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -533,12 +542,12 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                 color2="#ec4899"
               />
 
-              {/* 4. FINAL HEALTH */}
+              {/* 4. FINAL HEALTH (%) */}
               <CompactStatRow
                 label="FINAL HEALTH"
-                unit="HP"
-                val1={playerStats.finalHealth}
-                val2={opponentStats.finalHealth}
+                unit="%"
+                val1={Math.round((playerStats.finalHealth / 200) * 100)}
+                val2={Math.round((opponentStats.finalHealth / 200) * 100)}
                 color1="#22c55e"
                 color2="#ef4444"
               />
@@ -806,7 +815,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                     gap: '4px'
                   }}
                 >
-                  <Home size={14} /> Lobby
+                  <Home size={14} /> Hub
                 </button>
 
                 <button
@@ -905,7 +914,7 @@ export const PostMatchScreen: React.FC<PostMatchScreenProps> = ({
                       borderRadius: '10px'
                     }}
                   >
-                    <Home size={15} /> Lobby <span className="kbd-badge">Esc</span>
+                    <Home size={15} /> Back to Hub <span className="kbd-badge">Esc</span>
                   </button>
 
                   {onViewProfile && (

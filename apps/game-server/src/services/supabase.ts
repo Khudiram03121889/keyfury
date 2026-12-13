@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { computeMatchAchievementUpdates } from '@keyfury/game-core';
+import { computeMatchAchievementUpdates, DEFAULT_STARTING_MMR } from '@keyfury/game-core';
 
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -27,6 +27,7 @@ export interface MatchPersistencePayload {
     end_reason: 'time' | 'knockout' | 'forfeit' | 'disconnect' | 'draw';
     integrity_status: 'normal' | 'flagged' | 'forfeit';
     is_ranked?: boolean;
+    match_mode?: 'ranked' | 'bot' | 'challenge';
     is_bot_match?: boolean;
     bot_difficulty?: string;
   };
@@ -61,7 +62,7 @@ export async function fetchAuthoritativeProfile(
   userId: string
 ): Promise<{ displayName?: string; mmr: number; matchesPlayed: number }> {
   if (!supabaseServer || !isValidUuid(userId)) {
-    return { mmr: 1000, matchesPlayed: 0 };
+    return { mmr: DEFAULT_STARTING_MMR, matchesPlayed: 0 };
   }
   try {
     const { data } = await supabaseServer
@@ -71,11 +72,11 @@ export async function fetchAuthoritativeProfile(
       .maybeSingle();
     return {
       displayName: data?.display_name || undefined,
-      mmr: typeof data?.mmr === 'number' ? data.mmr : 1000,
+      mmr: typeof data?.mmr === 'number' ? data.mmr : DEFAULT_STARTING_MMR,
       matchesPlayed: typeof data?.matches_played === 'number' ? data.matches_played : 0
     };
   } catch {
-    return { mmr: 1000, matchesPlayed: 0 };
+    return { mmr: DEFAULT_STARTING_MMR, matchesPlayed: 0 };
   }
 }
 
@@ -137,7 +138,7 @@ async function awardAchievementsForMatch(
           highestCombo: p.highest_combo,
           finalHealth: p.final_health,
           wordsCompleted: p.words_completed,
-          newMmr: p.new_mmr ?? 1000,
+          newMmr: p.new_mmr ?? DEFAULT_STARTING_MMR,
           isRanked: match.is_ranked,
           isBotMatch: match.is_bot_match,
           botDifficulty: match.bot_difficulty

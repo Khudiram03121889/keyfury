@@ -18,13 +18,15 @@ import {
   createAntiCheatSessionState,
   evaluateKeystrokeAntiCheat,
   calculateElo,
+  DEFAULT_STARTING_MMR,
+  getRankTierAndDivision,
   isPlacementMatch,
   type AntiCheatSessionState,
   type DeckDifficulty
 } from '@keyfury/game-core';
 import { ClientMessageSchema, ServerEvent } from '@keyfury/protocol';
 import { CONTENT_VERSION } from '@keyfury/content';
-import { Env, persistMatchResult, verifyUserTokenAndFetchProfile } from './supabase.js';
+import { Env, isValidUuid, persistMatchResult, verifyUserTokenAndFetchProfile } from './supabase.js';
 
 export interface PlayerStateSnapshot {
   sessionId: string;
@@ -130,13 +132,17 @@ export class DuelRoomDO extends DurableObject<Env> {
       if (this.botDifficulty === 'fighter') return 'advanced';
     }
 
-    let maxMmr = 1000;
+    let maxMmr = DEFAULT_STARTING_MMR;
     for (const p of Object.values(this.state.players)) {
       if (p.mmr > maxMmr) maxMmr = p.mmr;
     }
 
-    if (maxMmr >= 2000) return 'expert';
-    if (maxMmr >= 1200) return 'advanced';
+    const { tier } = getRankTierAndDivision(maxMmr);
+    // Platinum Tier (600+ MMR) & above unlock symbols and punctuation prompts
+    if (tier === 'Platinum' || tier === 'Diamond' || tier === 'Master' || tier === 'Grandmaster') return 'expert';
+    // Silver & Gold Tiers (200-599 MMR) get harder/longer English vocabulary words (NO symbols)
+    if (tier === 'Silver' || tier === 'Gold') return 'advanced';
+    // Bronze Tier (0-199 MMR) gets standard words
     return 'normal';
   }
 
@@ -262,7 +268,7 @@ export class DuelRoomDO extends DurableObject<Env> {
       highestCombo: 0,
       wordsCompleted: 0,
       connected: true,
-      mmr: 1000,
+      mmr: DEFAULT_STARTING_MMR,
       level: 1,
       matchesPlayed: 0,
       characterId: botChar,
@@ -641,15 +647,27 @@ export class DuelRoomDO extends DurableObject<Env> {
     const playersList = Object.values(this.state.players);
     const mmrDeltas: Record<string, { delta: number; newMmr: number }> = {};
 
+    const isBotMatch = this.hasBotOpponent || Boolean(this.state.players['bot-ai-opponent']);
     const hasUnverifiedOrBot = playersList.some(
-      (p) => p.isGuest || !p.profileId || p.profileId.startsWith('guest-') || p.profileId.startsWith('bot-')
+      (p) =>
+        p.isGuest ||
+        !p.profileId ||
+        p.profileId.startsWith('guest-') ||
+        p.profileId.startsWith('bot-') ||
+        !isValidUuid(p.profileId)
     );
     const isRankedMatch =
-      !this.hasBotOpponent &&
+      !isBotMatch &&
       !this.state.isChallenge &&
       this.integrityStatus !== 'flagged' &&
       playersList.length === 2 &&
       !hasUnverifiedOrBot;
+
+    const matchMode: 'ranked' | 'bot' | 'challenge' = isBotMatch
+      ? 'bot'
+      : isRankedMatch
+        ? 'ranked'
+        : 'challenge';
 
     if (isRankedMatch) {
       const [p1, p2] = playersList;
@@ -714,7 +732,8 @@ export class DuelRoomDO extends DurableObject<Env> {
           end_reason: reason,
           integrity_status: this.integrityStatus,
           is_ranked: isRankedMatch,
-          is_bot_match: this.hasBotOpponent || Boolean(this.state.players['bot-ai-opponent']),
+          is_bot_match: isBotMatch,
+          match_mode: matchMode,
           bot_difficulty: this.botDifficulty
         },
         players: playersPayload,
@@ -795,7 +814,7 @@ export class DuelRoomDO extends DurableObject<Env> {
 
     const sessionId = crypto.randomUUID().slice(0, 12);
     let profileId = `guest-${sessionId}`;
-    let mmr = 1000;
+    let mmr = DEFAULT_STARTING_MMR;
     let matchesPlayed = 0;
     let verifiedDisplayName: string | undefined;
     let isGuest = true;
@@ -810,6 +829,11 @@ export class DuelRoomDO extends DurableObject<Env> {
       matchesPlayed = verified.matchesPlayed;
       verifiedDisplayName = verified.displayName;
       isGuest = Boolean(verified.isGuest);
+    }
+
+    const explicitRanked = url.searchParams.get('isRanked') === 'true' || url.searchParams.get('mode') === 'ranked';
+    if (explicitRanked && isGuest) {
+      return new Response('Forbidden: Signed-in account required for ranked matches', { status: 403 });
     }
 
     // Prevent self-match / duplicate profile farming inside the same room

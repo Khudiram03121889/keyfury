@@ -63,9 +63,15 @@ vi.mock('@supabase/supabase-js', () => ({
   })
 }));
 
-import { getAllArenas, calculateElo as coreCalculateElo, PLACEMENT_MATCH_COUNT as CORE_PLACEMENT } from '@keyfury/game-core';
+import {
+  getAllArenas,
+  calculateElo as coreCalculateElo,
+  PLACEMENT_MATCH_COUNT as CORE_PLACEMENT,
+  DEFAULT_STARTING_MMR,
+  getRankTierAndDivision
+} from '@keyfury/game-core';
 import { CombatRoom, CombatRoomState, PlayerState, PLACEMENT_MATCH_COUNT, calculateElo } from '../src/rooms/CombatRoom.js';
-import { persistMatchResult, syncUserAchievements } from '../src/services/supabase.js';
+import { persistMatchResult, syncUserAchievements, fetchAuthoritativeProfile } from '../src/services/supabase.js';
 import { RankedMatchmaker } from '../src/matchmaking/RankedMatchmaker.js';
 import { app } from '../src/index.js';
 
@@ -109,10 +115,61 @@ describe('Wave 2 Colyseus Server Fixes', () => {
     return baseUrl;
   }
 
-  it('uses shared PLACEMENT_MATCH_COUNT (10) and calculateElo from @keyfury/game-core', () => {
+  it('uses shared PLACEMENT_MATCH_COUNT (10), DEFAULT_STARTING_MMR (0), 0-floor calculateElo, and 200 MMR tiers from @keyfury/game-core', async () => {
     expect(PLACEMENT_MATCH_COUNT).toBe(10);
     expect(PLACEMENT_MATCH_COUNT).toBe(CORE_PLACEMENT);
+    expect(DEFAULT_STARTING_MMR).toBe(0);
     expect(calculateElo).toBe(coreCalculateElo);
+
+    // Floor at 0 MMR: losing at 0 MMR stays at 0
+    const eloAtFloor = calculateElo(0, 0, 1, true);
+    expect(eloAtFloor.newRatingA).toBe(32);
+    expect(eloAtFloor.deltaA).toBe(32);
+    expect(eloAtFloor.newRatingB).toBe(0);
+    expect(eloAtFloor.deltaB).toBe(0);
+
+    // 200 MMR tiers
+    expect(getRankTierAndDivision(0)).toEqual({ tier: 'Bronze', division: 'III' });
+    expect(getRankTierAndDivision(199)).toEqual({ tier: 'Bronze', division: 'I' });
+    expect(getRankTierAndDivision(200)).toEqual({ tier: 'Silver', division: 'III' });
+    expect(getRankTierAndDivision(400)).toEqual({ tier: 'Gold', division: 'III' });
+    expect(getRankTierAndDivision(600)).toEqual({ tier: 'Platinum', division: 'III' });
+    expect(getRankTierAndDivision(800)).toEqual({ tier: 'Diamond', division: 'III' });
+    expect(getRankTierAndDivision(1000)).toEqual({ tier: 'Master', division: 'III' });
+    expect(getRankTierAndDivision(1200)).toEqual({ tier: 'Grandmaster', division: 'I' });
+
+    // Server fallbacks default to 0 MMR
+    const defaultPlayer = new PlayerState();
+    expect(defaultPlayer.mmr).toBe(0);
+
+    const mm = new RankedMatchmaker();
+    const qEntry = mm.addPlayer({
+      client: createMockClient('s-default'),
+      sessionId: 's-default',
+      profileId: 'p-default',
+      displayName: 'DefaultMmr'
+    });
+    expect(qEntry.mmr).toBe(0);
+
+    const invalidProfile = await fetchAuthoritativeProfile('not-a-uuid');
+    expect(invalidProfile.mmr).toBe(0);
+
+    // CombatRoom.getDeckDifficulty() aligns with 200 MMR tiers (0-199 normal, 200-599 advanced, 600+ expert)
+    const deckRoom = new CombatRoom() as any;
+    deckRoom.setState(new CombatRoomState());
+    deckRoom.botDifficulty = 'adaptive';
+    const pDeck = new PlayerState();
+    deckRoom.state.players.set('s-deck', pDeck);
+    for (const [mmr, expected] of [
+      [0, 'normal'],
+      [199, 'normal'],
+      [200, 'advanced'],
+      [599, 'advanced'],
+      [600, 'expert']
+    ] as const) {
+      pDeck.mmr = mmr;
+      expect(deckRoom.getDeckDifficulty()).toBe(expected);
+    }
   });
 
   it('extracts isGuest in CombatRoom.onAuth for anonymous vs authenticated JWTs', async () => {
@@ -150,12 +207,12 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     const c1 = createMockClient('s1', {
       userId: '33333333-3333-3333-3333-333333333333',
-      profile: { displayName: 'AnonGuest', mmr: 1000, matchesPlayed: 0 },
+      profile: { displayName: 'AnonGuest', mmr: 0, matchesPlayed: 0 },
       isGuest: true
     });
     const c2 = createMockClient('s2', {
       userId: '11111111-1111-1111-1111-111111111111',
-      profile: { displayName: 'Verified', mmr: 1000, matchesPlayed: 0 },
+      profile: { displayName: 'Verified', mmr: 0, matchesPlayed: 0 },
       isGuest: false
     });
 
@@ -172,16 +229,18 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     expect(broadcastPayload?.mmrDeltas?.s1?.delta).toBe(0);
     expect(broadcastPayload?.mmrDeltas?.s2?.delta).toBe(0);
-    expect((room.state.players.get('s2') as PlayerState).mmr).toBe(1000);
+    expect((room.state.players.get('s2') as PlayerState).mmr).toBe(0);
 
     // Wait a tick for async persistMatchResult RPC call
     await new Promise((r) => setTimeout(r, 10));
     expect(mockRpc).toHaveBeenCalledTimes(1);
     const rpcArgs = mockRpc.mock.calls[0][1];
     expect(rpcArgs.p_match.is_ranked).toBe(false);
+    expect(rpcArgs.p_match.match_mode).toBe('challenge');
     expect(rpcArgs.p_match.winner_profile_id).toBeUndefined();
     expect(rpcArgs.p_players).toHaveLength(1);
     expect(rpcArgs.p_players[0].profile_id).toBe('11111111-1111-1111-1111-111111111111');
+    expect(rpcArgs.p_players[0].mmr_delta).toBe(0);
 
     room.onDispose();
   });
@@ -195,12 +254,12 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     const c1 = createMockClient('s1', {
       userId: '11111111-1111-1111-1111-111111111111',
-      profile: { displayName: 'Player1', mmr: 1000, matchesPlayed: 2 },
+      profile: { displayName: 'Player1', mmr: 0, matchesPlayed: 2 },
       isGuest: false
     });
     const c2 = createMockClient('s2', {
       userId: '22222222-2222-2222-2222-222222222222',
-      profile: { displayName: 'Player2', mmr: 1000, matchesPlayed: 15 },
+      profile: { displayName: 'Player2', mmr: 0, matchesPlayed: 15 },
       isGuest: false
     });
 
@@ -211,14 +270,15 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     room.endMatch('s1', 'knockout');
 
-    // Placement K=64 because Player1 has matchesPlayed=2 < 10
-    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(1032);
-    expect((room.state.players.get('s2') as PlayerState).mmr).toBe(968);
+    // Placement K=64 because Player1 has matchesPlayed=2 < 10; loser floored at 0
+    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(32);
+    expect((room.state.players.get('s2') as PlayerState).mmr).toBe(0);
 
     await new Promise((r) => setTimeout(r, 20));
     expect(mockRpc).toHaveBeenCalledWith('save_match_result', expect.objectContaining({
       p_match: expect.objectContaining({
         is_ranked: true,
+        match_mode: 'ranked',
         winner_profile_id: '11111111-1111-1111-1111-111111111111'
       }),
       p_players: expect.arrayContaining([
@@ -226,7 +286,12 @@ describe('Wave 2 Colyseus Server Fixes', () => {
           profile_id: '11111111-1111-1111-1111-111111111111',
           joined_at: expectedJoinedAt1,
           mmr_delta: 32,
-          new_mmr: 1032
+          new_mmr: 32
+        }),
+        expect.objectContaining({
+          profile_id: '22222222-2222-2222-2222-222222222222',
+          mmr_delta: 0,
+          new_mmr: 0
         })
       ])
     }));
@@ -236,6 +301,107 @@ describe('Wave 2 Colyseus Server Fixes', () => {
       (call) => Array.isArray(call[0]) && call[0].some((row: any) => row.profile_id === '11111111-1111-1111-1111-111111111111' && row.achievement_id === 'veteran_warrior')
     );
     expect(winnerUpsert).toBeTruthy();
+
+    room.onDispose();
+  });
+
+  it('enforces unranked (is_ranked: false, 0 MMR delta, match_mode: challenge) for private friend/challenge rooms', async () => {
+    const room = new CombatRoom() as any;
+    room.setState(new CombatRoomState());
+    room.broadcast = () => {};
+    room.setMetadata = () => {};
+    room.onCreate({ isChallenge: true });
+
+    const c1 = createMockClient('s1', {
+      userId: '11111111-1111-1111-1111-111111111111',
+      profile: { displayName: 'Friend1', mmr: 250, matchesPlayed: 5 },
+      isGuest: false
+    });
+    const c2 = createMockClient('s2', {
+      userId: '22222222-2222-2222-2222-222222222222',
+      profile: { displayName: 'Friend2', mmr: 250, matchesPlayed: 5 },
+      isGuest: false
+    });
+
+    room.onJoin(c1, {});
+    room.onJoin(c2, {});
+
+    let broadcastPayload: any = null;
+    room.broadcast = (_type: string, payload: any) => {
+      broadcastPayload = payload;
+    };
+
+    room.endMatch('s1', 'knockout');
+
+    expect(broadcastPayload?.mmrDeltas?.s1).toEqual({ delta: 0, newMmr: 250 });
+    expect(broadcastPayload?.mmrDeltas?.s2).toEqual({ delta: 0, newMmr: 250 });
+    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(250);
+    expect((room.state.players.get('s2') as PlayerState).mmr).toBe(250);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockRpc).toHaveBeenCalledWith('save_match_result', expect.objectContaining({
+      p_match: expect.objectContaining({
+        is_ranked: false,
+        match_mode: 'challenge',
+        is_bot_match: false
+      }),
+      p_players: expect.arrayContaining([
+        expect.objectContaining({
+          profile_id: '11111111-1111-1111-1111-111111111111',
+          mmr_delta: 0,
+          new_mmr: 250
+        }),
+        expect.objectContaining({
+          profile_id: '22222222-2222-2222-2222-222222222222',
+          mmr_delta: 0,
+          new_mmr: 250
+        })
+      ])
+    }));
+
+    room.onDispose();
+  });
+
+  it('enforces unranked (is_ranked: false, 0 MMR delta, match_mode: bot) for bot matches', async () => {
+    const room = new CombatRoom() as any;
+    room.setState(new CombatRoomState());
+    room.broadcast = () => {};
+    room.setMetadata = () => {};
+    room.onCreate({ isChallenge: false, withBot: true });
+
+    const c1 = createMockClient('s1', {
+      userId: '11111111-1111-1111-1111-111111111111',
+      profile: { displayName: 'HumanPlayer', mmr: 300, matchesPlayed: 5 },
+      isGuest: false
+    });
+
+    room.onJoin(c1, {});
+
+    let broadcastPayload: any = null;
+    room.broadcast = (_type: string, payload: any) => {
+      broadcastPayload = payload;
+    };
+
+    room.endMatch('s1', 'knockout');
+
+    expect(broadcastPayload?.mmrDeltas?.s1).toEqual({ delta: 0, newMmr: 300 });
+    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(300);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockRpc).toHaveBeenCalledWith('save_match_result', expect.objectContaining({
+      p_match: expect.objectContaining({
+        is_ranked: false,
+        match_mode: 'bot',
+        is_bot_match: true
+      }),
+      p_players: [
+        expect.objectContaining({
+          profile_id: '11111111-1111-1111-1111-111111111111',
+          mmr_delta: 0,
+          new_mmr: 300
+        })
+      ]
+    }));
 
     room.onDispose();
   });
