@@ -275,6 +275,45 @@ export async function migrateGuestDataToProfile(
   }
 }
 
+function hasRankedMatchInLocalHistory(userId: string): boolean {
+  try {
+    const raw = localStorage.getItem(`keyfury_history_${userId}`);
+    if (!raw) return false;
+    const items: MatchHistoryItem[] = JSON.parse(raw);
+    if (!Array.isArray(items)) return false;
+    return items.some((item) => {
+      const mode = String(item.mode || '').toLowerCase();
+      const opp = String(item.opponent_name || '').toLowerCase();
+      const isBot = mode.includes('bot') || mode.includes('practice') || opp.includes('bot');
+      const isChallenge = mode.includes('challenge') || mode.includes('friend') || mode.includes('private');
+      return !isBot && !isChallenge;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function migrateLegacyGuestMmr(userId: string, mmr: number, isGuest: boolean, parsedProfile?: any): number {
+  if (!isGuest || mmr !== 1000 || hasRankedMatchInLocalHistory(userId)) {
+    return mmr;
+  }
+  const migratedMmr = DEFAULT_STARTING_MMR;
+  try {
+    if (parsedProfile) {
+      localStorage.setItem(`keyfury_profile_${userId}`, JSON.stringify({
+        ...parsedProfile,
+        mmr: migratedMmr,
+        rankTier: getRankTier(migratedMmr),
+        rankDivision: getRankTierAndDivision(migratedMmr).division
+      }));
+    }
+    if (localStorage.getItem('keyfury_guest_mmr') === '1000') {
+      localStorage.setItem('keyfury_guest_mmr', String(migratedMmr));
+    }
+  } catch (_e) {}
+  return migratedMmr;
+}
+
 export async function ensureGuestSession(): Promise<GuestProfile> {
   const localId = localStorage.getItem('keyfury_guest_id');
   const localName = sanitizeDisplayName(localStorage.getItem('keyfury_guest_name'), '');
@@ -368,9 +407,10 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
     }
 
     const gMmr = localStorage.getItem('keyfury_guest_mmr');
-    const savedMmr = typeof parsedProfile?.mmr === 'number'
+    const rawSavedMmr = typeof parsedProfile?.mmr === 'number'
       ? Math.max(0, parsedProfile.mmr)
       : (gMmr !== null ? Math.max(0, parseInt(gMmr, 10) || DEFAULT_STARTING_MMR) : DEFAULT_STARTING_MMR);
+    const savedMmr = migrateLegacyGuestMmr(localId, rawSavedMmr, parsedProfile?.isGuest ?? true, parsedProfile);
 
     return {
       id: localId,
@@ -381,7 +421,7 @@ export async function ensureGuestSession(): Promise<GuestProfile> {
       characterId: savedCharacter,
       mmr: savedMmr,
       rankTier: getRankTier(savedMmr),
-      rankDivision: parsedProfile?.rankDivision || getRankTierAndDivision(savedMmr).division,
+      rankDivision: getRankTierAndDivision(savedMmr).division,
       wins: parsedProfile?.wins ?? 0,
       losses: parsedProfile?.losses ?? 0,
       matchesPlayed: parsedProfile?.matchesPlayed ?? 0,
@@ -862,7 +902,9 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
           ? parsed.characterId
           : savedCharacter;
         const resolvedName = sanitizeDisplayName(parsed.displayName, localName);
-        const resolvedMmr = typeof parsed.mmr === 'number' ? parsed.mmr : gMmr;
+        const isGuestProfile = parsed.isGuest ?? true;
+        const rawResolvedMmr = typeof parsed.mmr === 'number' ? parsed.mmr : gMmr;
+        const resolvedMmr = migrateLegacyGuestMmr(targetId, rawResolvedMmr, isGuestProfile, parsed);
         return {
           ...parsed,
           id: parsed.id || targetId,
@@ -875,7 +917,7 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
           characterId: validChar,
           mmr: resolvedMmr,
           rankTier: getRankTier(resolvedMmr),
-          rankDivision: parsed.rankDivision || getRankTierAndDivision(resolvedMmr).division,
+          rankDivision: getRankTierAndDivision(resolvedMmr).division,
           matchesPlayed: parsed.matchesPlayed ?? 0,
           wins: parsed.wins ?? 0,
           losses: parsed.losses ?? 0,
@@ -883,11 +925,13 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
           avgWpm: parsed.avgWpm ?? 0,
           peakWpm: parsed.peakWpm ?? 0,
           accuracy: parsed.accuracy ?? 0,
-          isGuest: parsed.isGuest ?? true
+          isGuest: isGuestProfile
         };
       }
     } catch (_e) {}
   }
+
+  const migratedFallbackMmr = migrateLegacyGuestMmr(targetId, gMmr, true);
 
   return {
     id: targetId,
@@ -898,9 +942,9 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
     accentColor: '#00ffcc',
     selectedCharacter: savedCharacter,
     characterId: savedCharacter,
-    mmr: gMmr,
-    rankTier: getRankTier(gMmr),
-    rankDivision: getRankTierAndDivision(gMmr).division,
+    mmr: migratedFallbackMmr,
+    rankTier: getRankTier(migratedFallbackMmr),
+    rankDivision: getRankTierAndDivision(migratedFallbackMmr).division,
     matchesPlayed: 0,
     wins: 0,
     losses: 0,

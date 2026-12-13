@@ -322,4 +322,84 @@ describe('Wave 2 Frontend Fixes Verification', () => {
     expect(lb.some((p) => p.id === res.user.id && p.displayName === 'CyberNinja99')).toBe(true);
     expect(lb.every((p) => !p.isGuest)).toBe(true);
   });
+
+  it('migrates legacy local isGuest profile with mmr === 1000 and 0 ranked matches to 0 MMR (Bronze III)', async () => {
+    const guestId = 'legacy_guest_1000';
+    localStorage.setItem('keyfury_guest_id', guestId);
+    localStorage.setItem('keyfury_guest_name', 'LegacyGuest');
+    localStorage.setItem('keyfury_guest_mmr', '1000');
+    localStorage.setItem(`keyfury_profile_${guestId}`, JSON.stringify({
+      id: guestId,
+      displayName: 'LegacyGuest',
+      mmr: 1000,
+      rankTier: 'Gold',
+      rankDivision: 'I',
+      matchesPlayed: 2,
+      wins: 0,
+      losses: 2,
+      isGuest: true
+    }));
+    // Only bot matches in history (0 ranked matches)
+    localStorage.setItem(`keyfury_history_${guestId}`, JSON.stringify([
+      {
+        match_id: 'bot-1',
+        result: 'LOSS',
+        final_health: 0,
+        accepted_wpm: 45,
+        accuracy: 90,
+        highest_combo: 5,
+        words_completed: 20,
+        joined_at: new Date().toISOString(),
+        opponent_name: 'AI Bot',
+        mode: 'Bot Match (Unranked)',
+        mmr_delta: 0
+      }
+    ]));
+
+    const profile = await getUserProfile(guestId);
+    expect(profile?.mmr).toBe(0);
+    expect(profile?.rankTier).toBe('Bronze');
+    expect(profile?.rankDivision).toBe('III');
+    expect(localStorage.getItem('keyfury_guest_mmr')).toBe('0');
+
+    const sessionGuest = await ensureGuestSession();
+    expect(sessionGuest.mmr).toBe(0);
+    expect(sessionGuest.rankTier).toBe('Bronze');
+    expect(sessionGuest.rankDivision).toBe('III');
+  });
+
+  it('preserves mmr === 1000 for local isGuest profile that has at least 1 ranked match', async () => {
+    const guestId = 'ranked_guest_1000';
+    localStorage.setItem('keyfury_guest_id', guestId);
+    localStorage.setItem(`keyfury_profile_${guestId}`, JSON.stringify({
+      id: guestId,
+      displayName: 'RankedGuest',
+      mmr: 1000,
+      rankTier: 'Gold',
+      rankDivision: 'I',
+      matchesPlayed: 1,
+      wins: 1,
+      losses: 0,
+      isGuest: true
+    }));
+    localStorage.setItem(`keyfury_history_${guestId}`, JSON.stringify([
+      {
+        match_id: 'ranked-1',
+        result: 'WIN',
+        final_health: 150,
+        accepted_wpm: 80,
+        accuracy: 96,
+        highest_combo: 12,
+        words_completed: 35,
+        joined_at: new Date().toISOString(),
+        opponent_name: 'HumanRival',
+        mode: 'Ranked 1v1',
+        mmr_delta: 24
+      }
+    ]));
+
+    const profile = await getUserProfile(guestId);
+    expect(profile?.mmr).toBe(1000);
+    expect(profile?.rankTier).toBe('Master');
+  });
 });

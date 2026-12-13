@@ -1091,6 +1091,8 @@ html[data-apk="true"] #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 4px;
   width: 100%;
 }
 
@@ -1110,6 +1112,8 @@ html[data-apk="true"] #root {
   padding: 1px 5px;
   border-radius: 4px;
   flex-shrink: 0;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .mobile-loadout-title {

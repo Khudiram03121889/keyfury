@@ -578,7 +578,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.28)' }}>
                         <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#38bdf8', marginBottom: '4px' }}>RANKED 1v1</div>
                         <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                          {rankedItems.length > 0 ? `${countW(rankedItems)}W - ${countL(rankedItems)}L` : `${userProfile.wins}W - ${userProfile.losses}L`}
+                          {`${countW(rankedItems)}W - ${countL(rankedItems)}L`}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                           MMR: <strong style={{ color: '#38bdf8' }}>{Math.max(0, userProfile.mmr || 0)}</strong>

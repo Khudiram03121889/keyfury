@@ -385,6 +385,7 @@ export const App: React.FC = () => {
               onMatchStart={handleMatchStart}
               onBackToLanding={() => setAboutModalOpen(true)}
               onOpenAuth={(mode) => openAuthWithMode(mode || 'register')}
+              onOpenProfile={() => setProfileModalOpen(true)}
             />
           )}
 

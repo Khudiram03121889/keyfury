@@ -33,6 +33,7 @@ interface LobbyPageProps {
   onMatchStart: (room: Room) => void;
   onBackToLanding: () => void;
   onOpenAuth?: (mode?: 'login' | 'register' | 'link_id') => void;
+  onOpenProfile?: () => void;
 }
 
 export const LobbyPage: React.FC<LobbyPageProps> = ({
@@ -44,7 +45,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
   onDeclineIncomingChallenge,
   onMatchStart,
   onBackToLanding,
-  onOpenAuth
+  onOpenAuth,
+  onOpenProfile
 }) => {
   const activeUser = (userProfile && !userProfile.isGuest) ? userProfile : (userProfile || guest);
 
@@ -725,6 +727,13 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
         return (
           <div
             className="glass-panel"
+            onClick={() => {
+              if (onOpenProfile) {
+                soundManager.playClick();
+                onOpenProfile();
+              }
+            }}
+            title={onOpenProfile ? 'View Profile & Stats' : undefined}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -736,7 +745,8 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({
               border: '1px solid rgba(56, 189, 248, 0.25)',
               boxShadow: '0 4px 20px rgba(0, 0, 0, 0.3)',
               flexWrap: 'wrap',
-              gap: '12px'
+              gap: '12px',
+              cursor: onOpenProfile ? 'pointer' : undefined
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
