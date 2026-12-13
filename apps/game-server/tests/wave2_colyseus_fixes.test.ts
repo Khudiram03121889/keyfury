@@ -123,8 +123,8 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     // Floor at 0 MMR: losing at 0 MMR stays at 0
     const eloAtFloor = calculateElo(0, 0, 1, true);
-    expect(eloAtFloor.newRatingA).toBe(32);
-    expect(eloAtFloor.deltaA).toBe(32);
+    expect(eloAtFloor.newRatingA).toBe(10);
+    expect(eloAtFloor.deltaA).toBe(10);
     expect(eloAtFloor.newRatingB).toBe(0);
     expect(eloAtFloor.deltaB).toBe(0);
 
@@ -270,8 +270,8 @@ describe('Wave 2 Colyseus Server Fixes', () => {
 
     room.endMatch('s1', 'knockout');
 
-    // Placement K=64 because Player1 has matchesPlayed=2 < 10; loser floored at 0
-    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(32);
+    // Placement K=20 because Player1 has matchesPlayed=2 < 10; loser floored at 0
+    expect((room.state.players.get('s1') as PlayerState).mmr).toBe(10);
     expect((room.state.players.get('s2') as PlayerState).mmr).toBe(0);
 
     await new Promise((r) => setTimeout(r, 20));
@@ -285,8 +285,8 @@ describe('Wave 2 Colyseus Server Fixes', () => {
         expect.objectContaining({
           profile_id: '11111111-1111-1111-1111-111111111111',
           joined_at: expectedJoinedAt1,
-          mmr_delta: 32,
-          new_mmr: 32
+          mmr_delta: 10,
+          new_mmr: 10
         }),
         expect.objectContaining({
           profile_id: '22222222-2222-2222-2222-222222222222',

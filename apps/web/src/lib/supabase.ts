@@ -293,8 +293,8 @@ function hasRankedMatchInLocalHistory(userId: string): boolean {
   }
 }
 
-function migrateLegacyGuestMmr(userId: string, mmr: number, isGuest: boolean, parsedProfile?: any): number {
-  if (!isGuest || mmr !== 1000 || hasRankedMatchInLocalHistory(userId)) {
+function migrateLegacyGuestMmr(userId: string, mmr: number, _isGuest: boolean, parsedProfile?: any): number {
+  if (mmr !== 1000 || hasRankedMatchInLocalHistory(userId)) {
     return mmr;
   }
   const migratedMmr = DEFAULT_STARTING_MMR;

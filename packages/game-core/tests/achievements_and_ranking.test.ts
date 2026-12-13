@@ -302,30 +302,30 @@ describe('Ranking & Placement Single Source of Truth', () => {
     expect(getRankTierBounds(1250)).toEqual({ min: 1200, max: 1400, nextTier: null });
   });
 
-  it('calculates Elo with placement K=64, standard K=32, and floors at 0 MMR', () => {
+  it('calculates Elo with placement K=20, standard K=12, and floors at 0 MMR', () => {
     const placementElo = calculateElo(1000, 1000, 1, true);
-    expect(placementElo.kFactor).toBe(64);
-    expect(placementElo.deltaA).toBe(32);
-    expect(placementElo.deltaB).toBe(-32);
+    expect(placementElo.kFactor).toBe(20);
+    expect(placementElo.deltaA).toBe(10);
+    expect(placementElo.deltaB).toBe(-10);
 
     const standardElo = calculateElo(1000, 1000, 1, false);
-    expect(standardElo.kFactor).toBe(32);
-    expect(standardElo.deltaA).toBe(16);
-    expect(standardElo.deltaB).toBe(-16);
+    expect(standardElo.kFactor).toBe(12);
+    expect(standardElo.deltaA).toBe(6);
+    expect(standardElo.deltaB).toBe(-6);
 
     // Losing at 0 MMR floors at 0 and never goes negative
     const floorAtZero = calculateElo(0, 0, 1, false);
-    expect(floorAtZero.newRatingA).toBe(16);
+    expect(floorAtZero.newRatingA).toBe(6);
     expect(floorAtZero.newRatingB).toBe(0);
-    expect(floorAtZero.deltaA).toBe(16);
+    expect(floorAtZero.deltaA).toBe(6);
     expect(floorAtZero.deltaB).toBe(0);
     expect(floorAtZero.loserRating).toBe(0);
     expect(floorAtZero.loserDelta).toBe(0);
 
     // Losing from low MMR clamps to 0
-    const clampToZero = calculateElo(10, 10, 0, false);
+    const clampToZero = calculateElo(4, 4, 0, false);
     expect(clampToZero.newRatingA).toBe(0);
-    expect(clampToZero.deltaA).toBe(-10);
+    expect(clampToZero.deltaA).toBe(-4);
 
     const sanitizedElo = calculateElo(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, false);
     expect(Number.isFinite(sanitizedElo.newRatingA)).toBe(true);

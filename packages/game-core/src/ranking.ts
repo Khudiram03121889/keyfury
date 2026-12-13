@@ -76,7 +76,8 @@ export function calculateElo(
   const safeRatingB = Number.isFinite(ratingB) ? Math.max(0, ratingB) : DEFAULT_STARTING_MMR;
   const safeScoreA = Number.isFinite(scoreA) ? Math.min(1, Math.max(0, scoreA)) : 0.5;
 
-  const kFactor = isPlacement ? 64 : 32;
+  // Tuned for 200-MMR tier gaps: ~10 MMR per even placement match, ~6 MMR post-placement
+  const kFactor = isPlacement ? 20 : 12;
   const expectedA = 1 / (1 + Math.pow(10, (safeRatingB - safeRatingA) / 400));
   const expectedB = 1 / (1 + Math.pow(10, (safeRatingA - safeRatingB) / 400));
 
